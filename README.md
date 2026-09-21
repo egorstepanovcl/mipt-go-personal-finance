@@ -14,3 +14,29 @@
 cd exercises/homework-01
 go run . first "two words" --demo
 ```
+
+## Домашнее задание 2
+
+[Условие](specifications/homework-02.md) · [Gateway](services/gateway/) · [Ledger](services/ledger/)
+
+Два отдельных Go-модуля. Gateway отвечает на HTTP-запросы, Ledger добавляет три примера транзакций и выводит их в консоль. Суммы указаны в копейках, данные хранятся в памяти и не сохраняются после завершения программы.
+
+Запуск Gateway из корня репозитория:
+
+```sh
+cd services/gateway
+go run .
+```
+
+В другом терминале откройте `http://localhost:8080/ping` через `curl` или браузер. Ожидаемый ответ: `pong`, статус `200 OK`. Остановить сервер можно через `Ctrl+C`.
+
+Запуск Ledger из корня репозитория:
+
+```sh
+cd services/ledger
+go run .
+```
+
+Ledger выводит `Ledger service started`, список транзакций с ID от 1 до 3 и завершает работу. При следующем запуске хранилище снова пустое, затем заполняется примерами.
+
+Проверка логики транзакций из `services/ledger`: `go test .`.
