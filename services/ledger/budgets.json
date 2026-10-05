@@ -1,0 +1,4 @@
+[
+  { "category": "Food", "limit": 500000 },
+  { "category": "Transport", "limit": 300000 }
+]

@@ -6,8 +6,7 @@ import (
 )
 
 func TestTransactions(t *testing.T) {
-	transactions = nil
-	t.Cleanup(func() { transactions = nil })
+	resetStorage(t)
 	if got := ListTransactions(); len(got) != 0 {
 		t.Fatalf("initial storage is not empty: %v", got)
 	}
