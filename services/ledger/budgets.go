@@ -2,8 +2,10 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"strings"
 )
 
 type Budget struct {
@@ -13,8 +15,22 @@ type Budget struct {
 
 var budgets = make(map[string]Budget)
 
-func SetBudget(b Budget) {
+func (b Budget) Validate() error {
+	if b.Limit <= 0 {
+		return errors.New("budget limit must be positive")
+	}
+	if strings.TrimSpace(b.Category) == "" {
+		return errors.New("budget category must not be empty")
+	}
+	return nil
+}
+
+func SetBudget(b Budget) error {
+	if err := b.Validate(); err != nil {
+		return err
+	}
 	budgets[b.Category] = b
+	return nil
 }
 
 func LoadBudgets(r io.Reader) error {
@@ -30,8 +46,16 @@ func LoadBudgets(r io.Reader) error {
 	if loaded == nil {
 		return fmt.Errorf("parse budgets JSON: expected an array of budgets")
 	}
+	// Проверяем весь массив до изменения хранилища.
+	for i, b := range loaded {
+		if err := b.Validate(); err != nil {
+			return fmt.Errorf("validate budget %d: %w", i+1, err)
+		}
+	}
 	for _, b := range loaded {
-		SetBudget(b)
+		if err := SetBudget(b); err != nil {
+			return err
+		}
 	}
 	return nil
 }

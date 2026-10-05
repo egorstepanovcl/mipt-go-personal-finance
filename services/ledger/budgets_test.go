@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 )
 
 func resetStorage(t *testing.T) {
@@ -25,12 +26,23 @@ func addTransaction(t *testing.T, tx Transaction) {
 	}
 }
 
+func setBudget(t *testing.T, b Budget) {
+	t.Helper()
+	if err := SetBudget(b); err != nil {
+		t.Fatalf("SetBudget(%+v): %v", b, err)
+	}
+}
+
+func budgetTransaction(category string, amount int) Transaction {
+	return Transaction{Category: category, Amount: amount, Date: time.Date(2026, 10, 5, 0, 0, 0, 0, time.UTC)}
+}
+
 func prepareBudgetTest(t *testing.T) {
 	t.Helper()
 	resetStorage(t)
-	SetBudget(Budget{Category: "Food", Limit: 500000})
-	addTransaction(t, Transaction{Category: "Food", Amount: 200000})
-	addTransaction(t, Transaction{Category: "Other", Amount: 100000})
+	setBudget(t, Budget{Category: "Food", Limit: 500000})
+	addTransaction(t, budgetTransaction("Food", 200000))
+	addTransaction(t, budgetTransaction("Other", 100000))
 }
 
 func TestBudgetLimit(t *testing.T) {
@@ -47,7 +59,7 @@ func TestBudgetLimit(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			prepareBudgetTest(t)
-			err := AddTransaction(Transaction{Category: tc.category, Amount: tc.amount})
+			err := AddTransaction(budgetTransaction(tc.category, tc.amount))
 			if (err != nil) != tc.wantErr {
 				t.Fatalf("error = %v, wantErr = %v", err, tc.wantErr)
 			}
@@ -58,14 +70,14 @@ func TestBudgetLimit(t *testing.T) {
 func TestRejectedTransactionPreservesStorage(t *testing.T) {
 	prepareBudgetTest(t)
 	before := ListTransactions()
-	if err := AddTransaction(Transaction{Category: "Food", Amount: 300001}); err == nil {
+	if err := AddTransaction(budgetTransaction("Food", 300001)); err == nil {
 		t.Fatal("expected an error for exceeding the budget")
 	}
 	if !reflect.DeepEqual(ListTransactions(), before) {
 		t.Fatal("rejected transaction changed storage")
 	}
 
-	addTransaction(t, Transaction{Category: "Food", Amount: 1})
+	addTransaction(t, budgetTransaction("Food", 1))
 	got := ListTransactions()
 	if len(got) != 3 || got[2].ID != 3 {
 		t.Fatalf("unexpected transactions after addition: %+v", got)
@@ -74,20 +86,20 @@ func TestRejectedTransactionPreservesStorage(t *testing.T) {
 
 func TestSetBudgetUpdatesLimit(t *testing.T) {
 	resetStorage(t)
-	SetBudget(Budget{Category: "Food", Limit: 100})
-	SetBudget(Budget{Category: "Food", Limit: 200})
+	setBudget(t, Budget{Category: "Food", Limit: 100})
+	setBudget(t, Budget{Category: "Food", Limit: 200})
 	if len(budgets) != 1 {
 		t.Fatal("updating a budget created another entry")
 	}
-	if err := AddTransaction(Transaction{Category: "Food", Amount: 200}); err != nil {
+	if err := AddTransaction(budgetTransaction("Food", 200)); err != nil {
 		t.Fatalf("updated limit was not applied: %v", err)
 	}
 }
 
 func TestLoadBudgets(t *testing.T) {
 	resetStorage(t)
-	SetBudget(Budget{Category: "Food", Limit: 1})
-	SetBudget(Budget{Category: "Other", Limit: 10})
+	setBudget(t, Budget{Category: "Food", Limit: 1})
+	setBudget(t, Budget{Category: "Other", Limit: 10})
 	err := LoadBudgets(strings.NewReader(`[{"category":"Food","limit":500000},{"category":"Transport","limit":300000}]`))
 	if err != nil {
 		t.Fatal(err)
@@ -102,21 +114,25 @@ func TestLoadBudgets(t *testing.T) {
 	}
 }
 
-func TestLoadBudgetsInvalidJSON(t *testing.T) {
+func TestLoadBudgetsInvalidData(t *testing.T) {
 	for _, input := range []string{
 		``, `null`, `{}`, `[{`,
 		`[{"category":"Food","limit":100},{"limit":"bad"}]`,
 		`[] []`,
+		`[{"category":"Food","limit":100},{"category":"Transport","limit":0}]`,
+		`[{"category":"Food","limit":100},{"category":"Transport","limit":-1}]`,
+		`[{"category":"Food","limit":100},{"category":"","limit":100}]`,
+		`[null]`,
 	} {
 		t.Run(input, func(t *testing.T) {
 			resetStorage(t)
 			original := Budget{Category: "Food", Limit: 500000}
-			SetBudget(original)
+			setBudget(t, original)
 			if err := LoadBudgets(strings.NewReader(input)); err == nil {
-				t.Fatal("expected a JSON error")
+				t.Fatal("expected a loading error")
 			}
 			if len(budgets) != 1 || budgets["Food"] != original {
-				t.Fatal("invalid JSON changed budgets")
+				t.Fatal("invalid data changed budgets")
 			}
 		})
 	}

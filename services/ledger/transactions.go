@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 )
 
@@ -16,9 +17,22 @@ type Transaction struct {
 
 var transactions []Transaction
 
+func (t Transaction) Validate() error {
+	if t.Amount <= 0 {
+		return errors.New("transaction amount must be positive")
+	}
+	if strings.TrimSpace(t.Category) == "" {
+		return errors.New("transaction category must not be empty")
+	}
+	if t.Date.IsZero() {
+		return errors.New("transaction date must not be zero")
+	}
+	return nil
+}
+
 func AddTransaction(tx Transaction) error {
-	if tx.Amount == 0 {
-		return errors.New("transaction amount must not be zero")
+	if err := tx.Validate(); err != nil {
+		return err
 	}
 	if budget, ok := budgets[tx.Category]; ok {
 		var spent int
