@@ -11,12 +11,8 @@ import (
 
 func resetStorage(t *testing.T) {
 	t.Helper()
-	transactions = nil
-	budgets = make(map[string]Budget)
-	t.Cleanup(func() {
-		transactions = nil
-		budgets = make(map[string]Budget)
-	})
+	Reset()
+	t.Cleanup(Reset)
 }
 
 func addTransaction(t *testing.T, tx Transaction) {
@@ -70,8 +66,8 @@ func TestBudgetLimit(t *testing.T) {
 func TestRejectedTransactionPreservesStorage(t *testing.T) {
 	prepareBudgetTest(t)
 	before := ListTransactions()
-	if err := AddTransaction(budgetTransaction("Food", 300001)); err == nil {
-		t.Fatal("expected an error for exceeding the budget")
+	if err := AddTransaction(budgetTransaction("Food", 300001)); !errors.Is(err, ErrBudgetExceeded) {
+		t.Fatalf("expected budget exceeded, got %v", err)
 	}
 	if !reflect.DeepEqual(ListTransactions(), before) {
 		t.Fatal("rejected transaction changed storage")

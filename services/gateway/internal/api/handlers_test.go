@@ -8,6 +8,7 @@ import (
 	"ledger"
 	"log"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -39,6 +40,25 @@ func decode[T any](t *testing.T, w *httptest.ResponseRecorder) T {
 }
 
 func TestAPI(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		run  func(*testing.T)
+	}{
+		{"ok", testRoundTrip},
+		{"exceeded", testExceeded},
+		{"bad_json", testBadJSON},
+		{"invalid_requests", testInvalidRequests},
+		{"parallel_creation", testParallelCreation},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ledger.Reset()
+			t.Cleanup(ledger.Reset)
+			tc.run(t)
+		})
+	}
+}
+
+func testRoundTrip(t *testing.T) {
 	for _, path := range []string{"/api/transactions", "/api/budgets"} {
 		w := request(t, "GET", path, "", 200)
 		if strings.TrimSpace(w.Body.String()) != "[]" {
@@ -68,11 +88,37 @@ func TestAPI(t *testing.T) {
 	if got := decode[[]BudgetResponse](t, w); len(got) != 1 || got[0].Limit != 600000 {
 		t.Fatalf("updated budgets: %+v", got)
 	}
-	t.Run("invalid requests", testInvalidRequests)
-	t.Run("parallel creation", testParallelCreation)
+}
+
+func testExceeded(t *testing.T) {
+	request(t, "POST", "/api/budgets", `{"category":"Food","limit":100}`, 201)
+	request(t, "POST", "/api/transactions", `{"amount":60,"category":"Food","date":"2026-11-02"}`, 201)
+	before := decode[[]TransactionResponse](t, request(t, "GET", "/api/transactions", "", 200))
+	w := request(t, "POST", "/api/transactions", `{"amount":41,"category":"Food","date":"2026-11-02"}`, 409)
+	if got := decode[map[string]string](t, w); len(got) != 1 || got["error"] != "budget exceeded" {
+		t.Fatalf("unexpected error: %v", got)
+	}
+	after := decode[[]TransactionResponse](t, request(t, "GET", "/api/transactions", "", 200))
+	if !reflect.DeepEqual(before, after) {
+		t.Fatal("rejected transaction changed HTTP list")
+	}
+}
+
+func testBadJSON(t *testing.T) {
+	for _, resource := range []string{"budgets", "transactions"} {
+		t.Run(resource, func(t *testing.T) {
+			ledger.Reset()
+			t.Cleanup(ledger.Reset)
+			w := request(t, "POST", "/api/"+resource, `{`, 400)
+			if got := decode[map[string]string](t, w); len(got) != 1 || got["error"] == "" {
+				t.Fatalf("unexpected error: %v", got)
+			}
+		})
+	}
 }
 
 func testInvalidRequests(t *testing.T) {
+	request(t, "POST", "/api/budgets", `{"category":"Food","limit":500000}`, 201)
 	beforeTx := len(ledger.ListTransactions())
 	beforeBudgets := ledger.ListBudgets()
 	for _, tc := range []struct{ path, body string }{
@@ -97,7 +143,7 @@ func testInvalidRequests(t *testing.T) {
 			t.Fatalf("error response: %v", got)
 		}
 	}
-	if len(ledger.ListTransactions()) != beforeTx || ledger.ListBudgets()[0] != beforeBudgets[0] {
+	if len(ledger.ListTransactions()) != beforeTx || !reflect.DeepEqual(ledger.ListBudgets(), beforeBudgets) {
 		t.Fatal("invalid request changed storage")
 	}
 }
@@ -142,6 +188,8 @@ func checkParallelResponse(t *testing.T, w *httptest.ResponseRecorder, ids map[i
 }
 
 func TestRoutingAndLogging(t *testing.T) {
+	ledger.Reset()
+	t.Cleanup(ledger.Reset)
 	var logs bytes.Buffer
 	previous := log.Writer()
 	log.SetOutput(&logs)

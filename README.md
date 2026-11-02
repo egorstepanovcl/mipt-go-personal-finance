@@ -102,3 +102,31 @@ curl -i http://localhost:8080/api/transactions -H 'Content-Type: application/jso
 ```
 
 Проверки: `go test ./...` и `go vet ./...` отдельно из `services/gateway` и `services/ledger`.
+
+## Домашнее задание 6
+
+[Условие](specifications/homework-06.md)
+
+Тесты проверяют валидацию транзакций и бюджетов, бюджетные лимиты, загрузку JSON и HTTP API. Независимые проверки `Validate()` выполняются параллельно. Сценарии с общим хранилищем идут последовательно и очищают его через `ledger.Reset()` до и после выполнения.
+
+Из корня репозитория запустите проверки Ledger:
+
+```sh
+cd services/ledger
+go test ./... -cover -coverprofile=cover.out
+go tool cover -html=cover.out -o cover.html
+go tool cover -func=cover.out
+```
+
+Затем выполните те же команды для Gateway:
+
+```sh
+cd ../gateway
+go test ./... -cover -coverprofile=cover.out
+go tool cover -html=cover.out -o cover.html
+go tool cover -func=cover.out
+```
+
+Покрытие по итоговой строке `go tool cover -func` (включая точки входа): **Ledger — 89,4%, Gateway — 90,0%**. Отдельно пакет `ledger` покрыт на 91,2%, `gateway/internal/api` — на 92,0%. Методы `Transaction.Validate()` и `Budget.Validate()` — на 100%.
+
+В каждом модуле созданы `cover.out` и `cover.html`. HTML можно открыть в браузере; он исключён из Git, а `cover.out` можно добавить в коммит. Для проверки независимости тестов от порядка запуска выполните `go test -count=3 -shuffle=on ./...` в каждом модуле.
