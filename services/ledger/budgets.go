@@ -1,10 +1,11 @@
-package main
+package ledger
 
 import (
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"sort"
 	"strings"
 )
 
@@ -29,8 +30,21 @@ func SetBudget(b Budget) error {
 	if err := b.Validate(); err != nil {
 		return err
 	}
+	storageMu.Lock()
+	defer storageMu.Unlock()
 	budgets[b.Category] = b
 	return nil
+}
+
+func ListBudgets() []Budget {
+	storageMu.RLock()
+	defer storageMu.RUnlock()
+	result := make([]Budget, 0, len(budgets))
+	for _, b := range budgets {
+		result = append(result, b)
+	}
+	sort.Slice(result, func(i, j int) bool { return result[i].Category < result[j].Category })
+	return result
 }
 
 func LoadBudgets(r io.Reader) error {

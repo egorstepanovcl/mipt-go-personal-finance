@@ -1,20 +1,13 @@
-package main
+package ledger
 
 import (
 	"bufio"
 	"fmt"
-	"log"
 	"os"
 	"time"
 )
 
-func main() {
-	if err := run(); err != nil {
-		log.Fatal(err)
-	}
-}
-
-func run() error {
+func RunDemo() error {
 	fmt.Println("Ledger service started")
 	if err := demonstrateValidation(); err != nil {
 		return err

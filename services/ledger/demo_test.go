@@ -1,10 +1,10 @@
-package main
+package ledger
 
 import "testing"
 
 func TestRunDemonstration(t *testing.T) {
 	resetStorage(t)
-	if err := run(); err != nil {
+	if err := RunDemo(); err != nil {
 		t.Fatalf("demonstration failed: %v", err)
 	}
 	if budgets["Food"].Limit != 500000 || budgets["Transport"].Limit != 300000 {

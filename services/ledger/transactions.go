@@ -1,4 +1,4 @@
-package main
+package ledger
 
 import (
 	"errors"
@@ -34,6 +34,8 @@ func AddTransaction(tx Transaction) error {
 	if err := tx.Validate(); err != nil {
 		return err
 	}
+	storageMu.Lock()
+	defer storageMu.Unlock()
 	if budget, ok := budgets[tx.Category]; ok {
 		var spent int
 		for _, saved := range transactions {
@@ -41,8 +43,8 @@ func AddTransaction(tx Transaction) error {
 				spent += saved.Amount
 			}
 		}
-		if spent+tx.Amount > budget.Limit {
-			return fmt.Errorf("budget exceeded for category %q (limit: %d kopecks)", tx.Category, budget.Limit)
+		if tx.Amount > budget.Limit-spent {
+			return fmt.Errorf("%w for category %q (limit: %d kopecks)", ErrBudgetExceeded, tx.Category, budget.Limit)
 		}
 	}
 	tx.ID = len(transactions) + 1
@@ -51,6 +53,8 @@ func AddTransaction(tx Transaction) error {
 }
 
 func ListTransactions() []Transaction {
+	storageMu.RLock()
+	defer storageMu.RUnlock()
 	result := make([]Transaction, len(transactions))
 	copy(result, transactions)
 	return result
