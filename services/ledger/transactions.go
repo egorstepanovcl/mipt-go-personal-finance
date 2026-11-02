@@ -31,8 +31,19 @@ func (t Transaction) Validate() error {
 }
 
 func AddTransaction(tx Transaction) error {
+	_, err := CreateTransaction(tx)
+	return err
+}
+
+func CreateTransaction(tx Transaction) (Transaction, error) {
 	if err := tx.Validate(); err != nil {
-		return err
+		return Transaction{}, err
+	}
+	if database != nil {
+		return insertTransaction(tx)
+	}
+	if !memoryForTests {
+		return Transaction{}, ErrNotInitialized
 	}
 	storageMu.Lock()
 	defer storageMu.Unlock()
@@ -44,18 +55,24 @@ func AddTransaction(tx Transaction) error {
 			}
 		}
 		if tx.Amount > budget.Limit-spent {
-			return fmt.Errorf("%w for category %q (limit: %d kopecks)", ErrBudgetExceeded, tx.Category, budget.Limit)
+			return Transaction{}, fmt.Errorf("%w for category %q (limit: %d kopecks)", ErrBudgetExceeded, tx.Category, budget.Limit)
 		}
 	}
 	tx.ID = len(transactions) + 1
 	transactions = append(transactions, tx)
-	return nil
+	return tx, nil
 }
 
-func ListTransactions() []Transaction {
+func ListTransactions() ([]Transaction, error) {
+	if database != nil {
+		return fetchTransactions()
+	}
+	if !memoryForTests {
+		return nil, ErrNotInitialized
+	}
 	storageMu.RLock()
 	defer storageMu.RUnlock()
 	result := make([]Transaction, len(transactions))
 	copy(result, transactions)
-	return result
+	return result, nil
 }

@@ -10,6 +10,8 @@ import (
 	"time"
 )
 
+const methodNotAllowedMessage = "method not allowed"
+
 func writeJSON(w http.ResponseWriter, status int, value any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(status)
@@ -54,7 +56,7 @@ func methods(get, post http.HandlerFunc) http.HandlerFunc {
 			post(w, r)
 		default:
 			w.Header().Set("Allow", "GET, POST")
-			writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+			writeError(w, http.StatusMethodNotAllowed, methodNotAllowedMessage)
 		}
 	}
 }

@@ -7,7 +7,7 @@ import (
 
 func TestTransactions(t *testing.T) {
 	resetStorage(t)
-	if got := ListTransactions(); len(got) != 0 {
+	if got := mustTransactions(t); len(got) != 0 {
 		t.Fatalf("initial storage is not empty: %v", got)
 	}
 
@@ -27,7 +27,7 @@ func TestTransactions(t *testing.T) {
 		}
 	}
 
-	got := ListTransactions()
+	got := mustTransactions(t)
 	if len(got) != len(want) {
 		t.Fatalf("got %d transactions, want %d", len(got), len(want))
 	}
@@ -37,7 +37,7 @@ func TestTransactions(t *testing.T) {
 		}
 	}
 	got[0].Amount = 1
-	if ListTransactions()[0] != want[0] {
+	if mustTransactions(t)[0] != want[0] {
 		t.Fatal("changing the returned slice changed storage")
 	}
 }

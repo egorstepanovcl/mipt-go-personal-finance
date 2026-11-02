@@ -119,8 +119,8 @@ func testBadJSON(t *testing.T) {
 
 func testInvalidRequests(t *testing.T) {
 	request(t, "POST", "/api/budgets", `{"category":"Food","limit":500000}`, 201)
-	beforeTx := len(ledger.ListTransactions())
-	beforeBudgets := ledger.ListBudgets()
+	beforeTx := len(mustTransactions(t))
+	beforeBudgets := mustBudgets(t)
 	for _, tc := range []struct{ path, body string }{
 		{"transactions", `{"amount":0,"category":"Food","date":"2026-11-02"}`},
 		{"transactions", `{"amount":-1,"category":"Food","date":"2026-11-02"}`},
@@ -143,7 +143,7 @@ func testInvalidRequests(t *testing.T) {
 			t.Fatalf("error response: %v", got)
 		}
 	}
-	if len(ledger.ListTransactions()) != beforeTx || !reflect.DeepEqual(ledger.ListBudgets(), beforeBudgets) {
+	if len(mustTransactions(t)) != beforeTx || !reflect.DeepEqual(mustBudgets(t), beforeBudgets) {
 		t.Fatal("invalid request changed storage")
 	}
 }

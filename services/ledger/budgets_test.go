@@ -65,16 +65,16 @@ func TestBudgetLimit(t *testing.T) {
 
 func TestRejectedTransactionPreservesStorage(t *testing.T) {
 	prepareBudgetTest(t)
-	before := ListTransactions()
+	before := mustTransactions(t)
 	if err := AddTransaction(budgetTransaction("Food", 300001)); !errors.Is(err, ErrBudgetExceeded) {
 		t.Fatalf("expected budget exceeded, got %v", err)
 	}
-	if !reflect.DeepEqual(ListTransactions(), before) {
+	if !reflect.DeepEqual(mustTransactions(t), before) {
 		t.Fatal("rejected transaction changed storage")
 	}
 
 	addTransaction(t, budgetTransaction("Food", 1))
-	got := ListTransactions()
+	got := mustTransactions(t)
 	if len(got) != 3 || got[2].ID != 3 {
 		t.Fatalf("unexpected transactions after addition: %+v", got)
 	}

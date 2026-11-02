@@ -10,7 +10,7 @@ func TestRunDemonstration(t *testing.T) {
 	if budgets["Food"].Limit != 500000 || budgets["Transport"].Limit != 300000 {
 		t.Fatalf("unexpected example budgets: %v", budgets)
 	}
-	got := ListTransactions()
+	got := mustTransactions(t)
 	if len(got) != 2 {
 		t.Fatalf("saved %d transactions, want 2", len(got))
 	}

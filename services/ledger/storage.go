@@ -6,6 +6,8 @@ import (
 )
 
 var storageMu sync.RWMutex
+var memoryForTests bool
+var ErrNotInitialized = errors.New("Ledger is not initialized; connect PostgreSQL and Redis first")
 
 var ErrBudgetExceeded = errors.New("budget exceeded")
 
@@ -14,6 +16,7 @@ var ErrBudgetExceeded = errors.New("budget exceeded")
 func Reset() {
 	storageMu.Lock()
 	defer storageMu.Unlock()
+	memoryForTests = true
 	transactions = nil
 	budgets = make(map[string]Budget)
 }

@@ -39,8 +39,12 @@ func RunDemo() error {
 		fmt.Printf("Transaction: %d kopecks -> success\n", tx.Amount)
 	}
 
-	fmt.Printf("Saved transactions: %d\n", len(ListTransactions()))
-	for _, tx := range ListTransactions() {
+	saved, err := ListTransactions()
+	if err != nil {
+		return err
+	}
+	fmt.Printf("Saved transactions: %d\n", len(saved))
+	for _, tx := range saved {
 		fmt.Printf("ID: %d | Amount (kopecks): %d | Category: %s | Description: %s | Date: %s\n",
 			tx.ID, tx.Amount, tx.Category, tx.Description, tx.Date.Format(time.DateOnly))
 	}

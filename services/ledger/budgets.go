@@ -30,13 +30,25 @@ func SetBudget(b Budget) error {
 	if err := b.Validate(); err != nil {
 		return err
 	}
+	if database != nil {
+		return saveBudget(b)
+	}
+	if !memoryForTests {
+		return ErrNotInitialized
+	}
 	storageMu.Lock()
 	defer storageMu.Unlock()
 	budgets[b.Category] = b
 	return nil
 }
 
-func ListBudgets() []Budget {
+func ListBudgets() ([]Budget, error) {
+	if database != nil {
+		return fetchBudgets()
+	}
+	if !memoryForTests {
+		return nil, ErrNotInitialized
+	}
 	storageMu.RLock()
 	defer storageMu.RUnlock()
 	result := make([]Budget, 0, len(budgets))
@@ -44,7 +56,7 @@ func ListBudgets() []Budget {
 		result = append(result, b)
 	}
 	sort.Slice(result, func(i, j int) bool { return result[i].Category < result[j].Category })
-	return result
+	return result, nil
 }
 
 func LoadBudgets(r io.Reader) error {

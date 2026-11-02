@@ -55,11 +55,11 @@ func TestReset(t *testing.T) {
 	setBudget(t, Budget{Category: "Food", Limit: 100})
 	addTransaction(t, budgetTransaction("Food", 100))
 	Reset()
-	if len(ListBudgets()) != 0 || len(ListTransactions()) != 0 {
+	if len(mustBudgets(t)) != 0 || len(mustTransactions(t)) != 0 {
 		t.Fatal("Reset did not clear both collections")
 	}
 	addTransaction(t, budgetTransaction("Food", 200))
-	if got := ListTransactions()[0].ID; got != 1 {
+	if got := mustTransactions(t)[0].ID; got != 1 {
 		t.Fatalf("first ID after Reset = %d, want 1", got)
 	}
 }

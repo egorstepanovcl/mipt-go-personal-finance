@@ -21,14 +21,14 @@ func TestTransactionValidation(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			resetStorage(t)
 			addTransaction(t, budgetTransaction("Food", 100))
-			before := ListTransactions()
+			before := mustTransactions(t)
 			if err := tc.tx.Validate(); err == nil {
 				t.Fatal("expected validation error")
 			}
 			if err := AddTransaction(tc.tx); err == nil {
 				t.Fatal("expected addition to fail")
 			}
-			if !reflect.DeepEqual(ListTransactions(), before) {
+			if !reflect.DeepEqual(mustTransactions(t), before) {
 				t.Fatal("invalid transaction changed storage")
 			}
 		})
