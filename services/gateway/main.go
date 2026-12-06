@@ -18,10 +18,11 @@ func main() {
 func run() error {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	if err := ledger.Initialize(ctx); err != nil {
+	s, closeFn, err := ledger.New(ctx)
+	if err != nil {
 		return err
 	}
-	defer ledger.Close()
+	defer closeFn()
 	log.Println("Gateway listening on :8080")
-	return http.ListenAndServe(":8080", api.NewHandler())
+	return http.ListenAndServe(":8080", api.NewHandler(s))
 }

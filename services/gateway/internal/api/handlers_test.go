@@ -17,7 +17,7 @@ import (
 func request(t *testing.T, method, path, body string, status int) *httptest.ResponseRecorder {
 	t.Helper()
 	w := httptest.NewRecorder()
-	NewHandler().ServeHTTP(w, httptest.NewRequest(method, path, strings.NewReader(body)))
+	NewHandler(testService).ServeHTTP(w, httptest.NewRequest(method, path, strings.NewReader(body)))
 	if w.Code != status {
 		t.Fatalf("%s %s: status %d, want %d; %s", method, path, w.Code, status, w.Body)
 	}
@@ -157,7 +157,7 @@ func testParallelCreation(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			w := httptest.NewRecorder()
-			NewHandler().ServeHTTP(w, httptest.NewRequest("POST", "/api/transactions", strings.NewReader(`{"amount":1,"category":"Concurrent","date":"2026-11-02"}`)))
+			NewHandler(testService).ServeHTTP(w, httptest.NewRequest("POST", "/api/transactions", strings.NewReader(`{"amount":1,"category":"Concurrent","date":"2026-11-02"}`)))
 			results <- w
 		}()
 	}
@@ -197,7 +197,7 @@ func TestRoutingAndLogging(t *testing.T) {
 	request(t, "DELETE", "/api/transactions", "", 405)
 	request(t, "GET", "/api/missing", "", 404)
 	w := httptest.NewRecorder()
-	NewHandler().ServeHTTP(w, httptest.NewRequest("GET", "/ping", nil))
+	NewHandler(testService).ServeHTTP(w, httptest.NewRequest("GET", "/ping", nil))
 	if w.Code != 200 || w.Body.String() != "pong" {
 		t.Fatalf("ping: %d %s", w.Code, w.Body)
 	}

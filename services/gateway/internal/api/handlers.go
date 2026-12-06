@@ -4,15 +4,19 @@ import (
 	"errors"
 	"io"
 	"ledger"
+	"ledger/service"
 	"log"
 	"net/http"
 )
 
-func NewHandler() http.Handler {
+type Handler struct{ service ledger.Service }
+
+func NewHandler(s ledger.Service) http.Handler {
+	h := &Handler{service: s}
 	mux := http.NewServeMux()
-	mux.HandleFunc("/api/transactions", methods(listTransactions, createTransaction))
-	mux.HandleFunc("/api/budgets", methods(listBudgets, createBudget))
-	mux.HandleFunc("/api/reports/summary", reportSummary)
+	mux.HandleFunc("/api/transactions", methods(h.listTransactions, h.createTransaction))
+	mux.HandleFunc("/api/budgets", methods(h.listBudgets, h.createBudget))
+	mux.HandleFunc("/api/reports/summary", h.reportSummary)
 	mux.HandleFunc("/ping", ping)
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "not found")
@@ -30,7 +34,7 @@ func ping(w http.ResponseWriter, r *http.Request) {
 	io.WriteString(w, "pong")
 }
 
-func createTransaction(w http.ResponseWriter, r *http.Request) {
+func (h *Handler) createTransaction(w http.ResponseWriter, r *http.Request) {
 	var request CreateTransactionRequest
 	if err := readJSON(w, r, &request); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
@@ -41,11 +45,8 @@ func createTransaction(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	if err := tx.Validate(); err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
-		return
-	}
-	saved, err := ledger.CreateTransaction(tx)
+
+	saved, err := h.service.CreateTransaction(tx)
 	if err != nil {
 		transactionError(w, err)
 		return
@@ -61,8 +62,8 @@ func transactionError(w http.ResponseWriter, err error) {
 	internalError(w, err)
 }
 
-func listTransactions(w http.ResponseWriter, r *http.Request) {
-	values, err := ledger.ListTransactions()
+func (h *Handler) listTransactions(w http.ResponseWriter, r *http.Request) {
+	values, err := h.service.ListTransactions()
 	if err != nil {
 		internalError(w, err)
 		return
@@ -74,26 +75,23 @@ func listTransactions(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, result)
 }
 
-func createBudget(w http.ResponseWriter, r *http.Request) {
+func (h *Handler) createBudget(w http.ResponseWriter, r *http.Request) {
 	var request CreateBudgetRequest
 	if err := readJSON(w, r, &request); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	budget := request.toDomain()
-	if err := budget.Validate(); err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
-		return
-	}
-	if err := ledger.SetBudget(budget); err != nil {
+
+	if err := h.service.SetBudget(budget); err != nil {
 		internalError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusCreated, budgetResponse(budget))
 }
 
-func listBudgets(w http.ResponseWriter, r *http.Request) {
-	values, err := ledger.ListBudgets()
+func (h *Handler) listBudgets(w http.ResponseWriter, r *http.Request) {
+	values, err := h.service.ListBudgets()
 	if err != nil {
 		internalError(w, err)
 		return
@@ -106,17 +104,22 @@ func listBudgets(w http.ResponseWriter, r *http.Request) {
 }
 
 func internalError(w http.ResponseWriter, err error) {
+	var validation *service.ValidationError
+	if errors.As(err, &validation) {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
 	log.Printf("Ledger: %v", err)
 	writeError(w, http.StatusInternalServerError, "internal server error")
 }
 
-func reportSummary(w http.ResponseWriter, r *http.Request) {
+func (h *Handler) reportSummary(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		w.Header().Set("Allow", "GET")
 		writeError(w, http.StatusMethodNotAllowed, methodNotAllowedMessage)
 		return
 	}
-	report, err := ledger.GetReportSummary(r.Context(), r.URL.Query().Get("from"), r.URL.Query().Get("to"))
+	report, err := h.service.GetReportSummary(r.Context(), r.URL.Query().Get("from"), r.URL.Query().Get("to"))
 	if errors.Is(err, ledger.ErrReportPeriod) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return

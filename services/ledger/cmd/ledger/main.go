@@ -16,11 +16,12 @@ func main() {
 func run() error {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	if err := ledger.Initialize(ctx); err != nil {
+	s, closeFn, err := ledger.New(ctx)
+	if err != nil {
 		return err
 	}
-	defer ledger.Close()
-	values, err := ledger.ListTransactions()
+	defer closeFn()
+	values, err := s.ListTransactions()
 	if err != nil {
 		return err
 	}

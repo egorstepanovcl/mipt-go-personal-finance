@@ -2,29 +2,15 @@ package ledger
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
+	"ledger/domain"
 	"sort"
-	"strings"
 )
 
-type Budget struct {
-	Category string `json:"category"`
-	Limit    int    `json:"limit"` // Лимит в копейках, без привязки к периоду.
-}
+type Budget = domain.Budget
 
 var budgets = make(map[string]Budget)
-
-func (b Budget) Validate() error {
-	if b.Limit <= 0 {
-		return errors.New("budget limit must be positive")
-	}
-	if strings.TrimSpace(b.Category) == "" {
-		return errors.New("budget category must not be empty")
-	}
-	return nil
-}
 
 func SetBudget(b Budget) error {
 	if err := b.Validate(); err != nil {

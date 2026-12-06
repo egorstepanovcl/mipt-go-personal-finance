@@ -23,10 +23,8 @@ func TestPostgresAndRedis(t *testing.T) {
 	}
 	ctx := context.Background()
 	isolated := prepareDatabase(t, ctx)
-	if err := ledger.Initialize(ctx); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(ledger.Close)
+	testService = openService(t, ctx)
+	t.Cleanup(func() { testService = ledger.CompatibilityService{} })
 	testSQLRoundTrip(t, ctx, isolated)
 	testReportCache(t, ctx)
 	testParallelCreation(t)
@@ -89,9 +87,7 @@ func testSQLRoundTrip(t *testing.T, ctx context.Context, isolated *sql.DB) {
 		t.Fatalf("SQL count=%d amount=%s", count, amount)
 	}
 	ledger.Close()
-	if err := ledger.Initialize(ctx); err != nil {
-		t.Fatal(err)
-	}
+	testService = openService(t, ctx)
 	list := decode[[]TransactionResponse](t, request(t, "GET", "/api/transactions", "", 200))
 	if len(list) != 1 || list[0] != created {
 		t.Fatalf("after reconnect: %+v", list)
@@ -160,4 +156,14 @@ func testReportCache(t *testing.T, ctx context.Context) {
 	}
 	request(t, "GET", path, "", 200)
 	request(t, "GET", "/api/reports/summary?from=bad&to=2040-01-31", "", 400)
+}
+
+func openService(t *testing.T, ctx context.Context) ledger.Service {
+	t.Helper()
+	s, closeFn, err := ledger.New(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(closeFn)
+	return s
 }
