@@ -1,6 +1,7 @@
 package ledger
 
 import (
+	"context"
 	"ledger/domain"
 	"ledger/service"
 )
@@ -25,7 +26,7 @@ func CreateTransaction(tx Transaction) (Transaction, error) {
 		return Transaction{}, ErrNotInitialized
 	}
 	r := memoryRepository{}
-	return service.New(r, r, nil).CreateTransaction(tx)
+	return service.New(r, r, nil).CreateTransaction(context.Background(), tx)
 }
 
 func ListTransactions() ([]Transaction, error) {

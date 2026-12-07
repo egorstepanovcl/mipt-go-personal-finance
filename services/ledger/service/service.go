@@ -7,10 +7,10 @@ import (
 )
 
 type Service interface {
-	SetBudget(domain.Budget) error
-	ListBudgets() ([]domain.Budget, error)
-	CreateTransaction(domain.Transaction) (domain.Transaction, error)
-	ListTransactions() ([]domain.Transaction, error)
+	SetBudget(context.Context, domain.Budget) error
+	ListBudgets(context.Context) ([]domain.Budget, error)
+	CreateTransaction(context.Context, domain.Transaction) (domain.Transaction, error)
+	ListTransactions(context.Context) ([]domain.Transaction, error)
 	GetReportSummary(context.Context, string, string) (domain.ReportSummary, error)
 }
 type ValidationError struct{ Err error }
@@ -27,28 +27,30 @@ type application struct {
 func New(r domain.Repositories, w domain.UnitOfWork, reports domain.Reports) Service {
 	return &application{r, w, reports}
 }
-func (s *application) SetBudget(b domain.Budget) error {
+func (s *application) SetBudget(ctx context.Context, b domain.Budget) error {
 	if err := b.Validate(); err != nil {
 		return &ValidationError{err}
 	}
-	return s.work.WithinCategory(b.Category, func(r domain.Repositories) error { return r.SetBudget(b) })
+	return s.work.WithinCategory(ctx, b.Category, func(r domain.Repositories) error { return r.SetBudget(ctx, b) })
 }
-func (s *application) ListBudgets() ([]domain.Budget, error) { return s.repos.ListBudgets() }
-func (s *application) ListTransactions() ([]domain.Transaction, error) {
-	return s.repos.ListTransactions()
+func (s *application) ListBudgets(ctx context.Context) ([]domain.Budget, error) {
+	return s.repos.ListBudgets(ctx)
 }
-func (s *application) CreateTransaction(t domain.Transaction) (domain.Transaction, error) {
+func (s *application) ListTransactions(ctx context.Context) ([]domain.Transaction, error) {
+	return s.repos.ListTransactions(ctx)
+}
+func (s *application) CreateTransaction(ctx context.Context, t domain.Transaction) (domain.Transaction, error) {
 	if err := t.Validate(); err != nil {
 		return domain.Transaction{}, &ValidationError{err}
 	}
 	var saved domain.Transaction
-	err := s.work.WithinCategory(t.Category, func(r domain.Repositories) error {
-		b, exists, err := r.GetBudget(t.Category)
+	err := s.work.WithinCategory(ctx, t.Category, func(r domain.Repositories) error {
+		b, exists, err := r.GetBudget(ctx, t.Category)
 		if err != nil {
 			return err
 		}
 		if exists {
-			spent, err := r.Sum(t.Category)
+			spent, err := r.Sum(ctx, t.Category)
 			if err != nil {
 				return err
 			}
@@ -56,7 +58,7 @@ func (s *application) CreateTransaction(t domain.Transaction) (domain.Transactio
 				return domain.ErrBudgetExceeded
 			}
 		}
-		saved, err = r.Insert(t)
+		saved, err = r.Insert(ctx, t)
 		return err
 	})
 	return saved, err

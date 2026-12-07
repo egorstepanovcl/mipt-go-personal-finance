@@ -8,6 +8,7 @@ import (
 	"github.com/redis/go-redis/v9"
 	"ledger/domain"
 	"ledger/internal/repository/pg"
+	"ledger/service"
 	"log"
 	"time"
 )
@@ -45,7 +46,7 @@ func (p *reportProvider) GetReportSummary(ctx context.Context, from, to string) 
 		}
 	}
 	log.Printf("cache miss %s", key)
-	report, err := pg.QuerySummary(ctx, p.database, from, to)
+	report, err := service.CalculateReport(ctx, pg.New(p.database), from, to)
 	if err != nil {
 		return ReportSummary{}, err
 	}

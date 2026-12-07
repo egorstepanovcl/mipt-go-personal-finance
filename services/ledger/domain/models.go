@@ -46,21 +46,21 @@ func (b Budget) Validate() error {
 var ErrBudgetExceeded = errors.New("budget exceeded")
 
 type Budgets interface {
-	SetBudget(Budget) error
-	GetBudget(string) (Budget, bool, error)
-	ListBudgets() ([]Budget, error)
+	SetBudget(context.Context, Budget) error
+	GetBudget(context.Context, string) (Budget, bool, error)
+	ListBudgets(context.Context) ([]Budget, error)
 }
 type Expenses interface {
-	Insert(Transaction) (Transaction, error)
-	ListTransactions() ([]Transaction, error)
-	Sum(string) (int64, error)
+	Insert(context.Context, Transaction) (Transaction, error)
+	ListTransactions(context.Context) ([]Transaction, error)
+	Sum(context.Context, string) (int64, error)
 }
 type Repositories interface {
 	Budgets
 	Expenses
 }
 type UnitOfWork interface {
-	WithinCategory(string, func(Repositories) error) error
+	WithinCategory(context.Context, string, func(Repositories) error) error
 }
 type Reports interface {
 	GetReportSummary(context.Context, string, string) (ReportSummary, error)

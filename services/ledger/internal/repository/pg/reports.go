@@ -1,25 +1,25 @@
 package pg
 
-import (
-	"context"
-	"database/sql"
-	"ledger/domain"
-)
+import "context"
 
-func QuerySummary(ctx context.Context, database *sql.DB, from, to string) (domain.ReportSummary, error) {
-	report := domain.ReportSummary{From: from, To: to, Categories: make([]domain.CategoryTotal, 0)}
-	rows, err := database.QueryContext(ctx, `SELECT category,(SUM(amount)*100)::bigint FROM expenses WHERE date BETWEEN $1 AND $2 GROUP BY category ORDER BY category`, from, to)
+func (r *Repository) Categories(ctx context.Context, from, to string) ([]string, error) {
+	rows, err := r.q.QueryContext(ctx, `SELECT DISTINCT category FROM expenses WHERE date BETWEEN $1 AND $2 ORDER BY category`, from, to)
 	if err != nil {
-		return report, err
+		return nil, err
 	}
 	defer rows.Close()
+	values := make([]string, 0)
 	for rows.Next() {
-		var value domain.CategoryTotal
-		if err := rows.Scan(&value.Category, &value.Amount); err != nil {
-			return report, err
+		var category string
+		if err := rows.Scan(&category); err != nil {
+			return nil, err
 		}
-		report.Categories = append(report.Categories, value)
-		report.Total += value.Amount
+		values = append(values, category)
 	}
-	return report, rows.Err()
+	return values, rows.Err()
+}
+func (r *Repository) SumPeriod(ctx context.Context, category, from, to string) (int64, error) {
+	var sum int64
+	err := r.q.QueryRowContext(ctx, `SELECT (COALESCE(SUM(amount),0)*100)::bigint FROM expenses WHERE category=$1 AND date BETWEEN $2 AND $3`, category, from, to).Scan(&sum)
+	return sum, err
 }

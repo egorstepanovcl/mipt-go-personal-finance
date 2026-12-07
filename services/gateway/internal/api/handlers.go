@@ -1,17 +1,23 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"io"
 	"ledger"
 	"ledger/service"
 	"log"
 	"net/http"
+	"time"
 )
 
 type Handler struct{ service ledger.Service }
 
-func NewHandler(s ledger.Service) http.Handler {
+func NewHandler(s ledger.Service, timeouts ...time.Duration) http.Handler {
+	duration := DefaultTimeout
+	if len(timeouts) > 0 {
+		duration = timeouts[0]
+	}
 	h := &Handler{service: s}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/transactions", methods(h.listTransactions, h.createTransaction))
@@ -21,7 +27,7 @@ func NewHandler(s ledger.Service) http.Handler {
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "not found")
 	})
-	return Logging(mux)
+	return Logging(Timeout(duration, mux))
 }
 
 func ping(w http.ResponseWriter, r *http.Request) {
@@ -46,7 +52,7 @@ func (h *Handler) createTransaction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	saved, err := h.service.CreateTransaction(tx)
+	saved, err := h.service.CreateTransaction(r.Context(), tx)
 	if err != nil {
 		transactionError(w, err)
 		return
@@ -63,7 +69,7 @@ func transactionError(w http.ResponseWriter, err error) {
 }
 
 func (h *Handler) listTransactions(w http.ResponseWriter, r *http.Request) {
-	values, err := h.service.ListTransactions()
+	values, err := h.service.ListTransactions(r.Context())
 	if err != nil {
 		internalError(w, err)
 		return
@@ -83,7 +89,7 @@ func (h *Handler) createBudget(w http.ResponseWriter, r *http.Request) {
 	}
 	budget := request.toDomain()
 
-	if err := h.service.SetBudget(budget); err != nil {
+	if err := h.service.SetBudget(r.Context(), budget); err != nil {
 		internalError(w, err)
 		return
 	}
@@ -91,7 +97,7 @@ func (h *Handler) createBudget(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) listBudgets(w http.ResponseWriter, r *http.Request) {
-	values, err := h.service.ListBudgets()
+	values, err := h.service.ListBudgets(r.Context())
 	if err != nil {
 		internalError(w, err)
 		return
@@ -104,6 +110,10 @@ func (h *Handler) listBudgets(w http.ResponseWriter, r *http.Request) {
 }
 
 func internalError(w http.ResponseWriter, err error) {
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		writeError(w, http.StatusGatewayTimeout, "request timed out or canceled")
+		return
+	}
 	var validation *service.ValidationError
 	if errors.As(err, &validation) {
 		writeError(w, http.StatusBadRequest, err.Error())

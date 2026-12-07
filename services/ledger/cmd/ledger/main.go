@@ -21,7 +21,7 @@ func run() error {
 		return err
 	}
 	defer closeFn()
-	values, err := s.ListTransactions()
+	values, err := s.ListTransactions(ctx)
 	if err != nil {
 		return err
 	}

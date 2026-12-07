@@ -7,8 +7,8 @@ import (
 	"time"
 )
 
-func operationContext() (context.Context, context.CancelFunc) {
-	return context.WithTimeout(context.Background(), 5*time.Second)
+func operationContext(parent context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(parent, 5*time.Second)
 }
 
 // Блокировка категории защищает проверку и вставку даже между разными процессами.
@@ -17,8 +17,8 @@ func lockCategory(ctx context.Context, tx *sql.Tx, category string) error {
 	return err
 }
 
-func FetchBudgets(database *sql.DB) ([]domain.Budget, error) {
-	ctx, cancel := operationContext()
+func FetchBudgets(parent context.Context, database *sql.DB) ([]domain.Budget, error) {
+	ctx, cancel := operationContext(parent)
 	defer cancel()
 	rows, err := database.QueryContext(ctx, `SELECT category,(limit_amount*100)::bigint FROM budgets ORDER BY category`)
 	if err != nil {
@@ -36,8 +36,8 @@ func FetchBudgets(database *sql.DB) ([]domain.Budget, error) {
 	return result, rows.Err()
 }
 
-func FetchTransactions(database *sql.DB) ([]domain.Transaction, error) {
-	ctx, cancel := operationContext()
+func FetchTransactions(parent context.Context, database *sql.DB) ([]domain.Transaction, error) {
+	ctx, cancel := operationContext(parent)
 	defer cancel()
 	rows, err := database.QueryContext(ctx, `SELECT id,(amount*100)::bigint,category,COALESCE(description,''),date FROM expenses ORDER BY date DESC,id DESC`)
 	if err != nil {

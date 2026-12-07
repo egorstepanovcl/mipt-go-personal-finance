@@ -37,20 +37,22 @@ func New(ctx context.Context) (Service, func(), error) {
 // CompatibilityService сохраняет пакетный API предыдущих домашних заданий в тестах.
 type CompatibilityService struct{}
 
-func (CompatibilityService) SetBudget(b Budget) error {
+func (CompatibilityService) SetBudget(ctx context.Context, b Budget) error {
 	if err := b.Validate(); err != nil {
 		return &service.ValidationError{Err: err}
 	}
 	return SetBudget(b)
 }
-func (CompatibilityService) ListBudgets() ([]Budget, error) { return ListBudgets() }
-func (CompatibilityService) CreateTransaction(t Transaction) (Transaction, error) {
+func (CompatibilityService) ListBudgets(ctx context.Context) ([]Budget, error) { return ListBudgets() }
+func (CompatibilityService) CreateTransaction(ctx context.Context, t Transaction) (Transaction, error) {
 	if err := t.Validate(); err != nil {
 		return Transaction{}, &service.ValidationError{Err: err}
 	}
 	return CreateTransaction(t)
 }
-func (CompatibilityService) ListTransactions() ([]Transaction, error) { return ListTransactions() }
+func (CompatibilityService) ListTransactions(ctx context.Context) ([]Transaction, error) {
+	return ListTransactions()
+}
 func (CompatibilityService) GetReportSummary(ctx context.Context, f, t string) (ReportSummary, error) {
 	return GetReportSummary(ctx, f, t)
 }
