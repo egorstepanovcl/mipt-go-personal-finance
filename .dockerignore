@@ -1,0 +1,7 @@
+.git
+.env
+**/cover.*
+**/*_test.go
+**/*.exe
+specifications
+exercises

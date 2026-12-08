@@ -9,17 +9,36 @@ Gateway принимает HTTP-запросы, Ledger проверяет бюд
 Нужны Go и Docker. Из корня репозитория:
 
 ```sh
-docker compose up -d --wait
+docker compose up -d --wait db redis
 cd services/ledger
 go run ./cmd/goose up
-go run ./cmd/ledger
-cd ../gateway
-go run .
+cd ../..
+docker compose up -d --build --wait gateway
+curl localhost:8080/ping
+docker compose exec gateway wget -qO- http://localhost:8080/ping
+docker compose ps
 ```
 
-Ledger проверяет подключения и завершается. Gateway использует его как пакет и работает на `localhost:8080`. Данные сохраняются после перезапуска.
+Gateway работает на `localhost:8080`, база внутри сети доступна как `db`, кеш — как `redis`. Ledger используется как библиотека и отдельно в Compose не запускается. Остановка: `docker compose down`; данные остаются в томе.
+
+Оба Dockerfile используют двухэтапную сборку. Контекст — корень репозитория, поскольку Gateway зависит от соседнего модуля Ledger:
+
+```sh
+docker build -f services/gateway/Dockerfile -t finance-gateway .
+docker build -f services/ledger/Dockerfile -t finance-ledger .
+```
+
+Для отдельного запуска Gateway после миграций (Compose Gateway должен быть остановлен):
+
+```sh
+docker run --rm --name finance-gateway -p 8080:8080 -e DATABASE_URL=postgres://postgres:postgres@host.docker.internal:5432/cashapp?sslmode=disable -e REDIS_ADDR=host.docker.internal:6379 finance-gateway
+```
+
+Остановить его можно командой `docker stop finance-gateway`.
 
 [Настройки](.env.example) задаются через переменные окружения: `DATABASE_URL` или `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASS`, `DB_NAME`; для Redis — `REDIS_ADDR`, `REDIS_DB`, `REDIS_PASSWORD`. Для локального запуска подходят значения по умолчанию.
+
+В Compose подключения Gateway заданы внутри файла; внешние порты меняются через `DB_PORT`, `REDIS_PORT`, `GATEWAY_PORT`, таймаут — через `REQUEST_TIMEOUT`.
 
 Миграции Goose запускаются из `services/ledger`: `go run ./cmd/goose up`, откат — `go run ./cmd/goose down`. Откат удаляет таблицы с данными.
 
@@ -59,6 +78,8 @@ go tool cover -html=cover.out -o cover.html
 ```
 
 Текущее покрытие показывает `go tool cover -func=cover.out`.
+
+Для проверки работающего контейнера задайте `CONTAINER_TEST_URL=http://localhost:8080` и выполните из `services/gateway` команду `go test -count=1 -run TestContainerAPI -v ./internal/api`. Используйте отдельный тестовый стенд: проверка сохраняет бюджеты и транзакции.
 
 Для интеграционной проверки запустите PostgreSQL и Redis, задайте `RUN_DATABASE_TESTS=1` и выполните из `services/gateway`:
 
