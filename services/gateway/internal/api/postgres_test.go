@@ -29,6 +29,7 @@ func TestPostgresAndRedis(t *testing.T) {
 	testReportCache(t, ctx)
 	testParallelCreation(t)
 	testSQLTimeout(t, isolated)
+	testBulk(t)
 	testRollback(t, isolated)
 }
 

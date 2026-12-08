@@ -21,6 +21,7 @@ func NewHandler(s ledger.Service, timeouts ...time.Duration) http.Handler {
 	h := &Handler{service: s}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/transactions", methods(h.listTransactions, h.createTransaction))
+	mux.HandleFunc("/api/transactions/bulk", h.bulkTransactions)
 	mux.HandleFunc("/api/budgets", methods(h.listBudgets, h.createBudget))
 	mux.HandleFunc("/api/reports/summary", h.reportSummary)
 	mux.HandleFunc("/ping", ping)

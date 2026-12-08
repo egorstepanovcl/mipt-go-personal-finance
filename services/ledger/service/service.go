@@ -7,6 +7,7 @@ import (
 )
 
 type Service interface {
+	ImportTransactions(context.Context, []domain.Transaction, int) (ImportSummary, error)
 	SetBudget(context.Context, domain.Budget) error
 	ListBudgets(context.Context) ([]domain.Budget, error)
 	CreateTransaction(context.Context, domain.Transaction) (domain.Transaction, error)
