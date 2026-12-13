@@ -50,6 +50,8 @@ func TestContainerAPI(t *testing.T) {
 	}
 	tx := fmt.Sprintf(`{"category":%q,"amount":60,"date":"2042-01-01"}`, category)
 	call("POST", "/api/transactions", tx, 201)
+	call("POST", "/api/transactions", tx, 409)
+	call("POST", "/api/transactions", fmt.Sprintf(`{"category":%q,"amount":0,"date":"2042-01-01"}`, category), 400)
 	if !bytes.Contains(call("GET", "/api/transactions", "", 200), []byte(category)) {
 		t.Fatal("transaction not saved")
 	}

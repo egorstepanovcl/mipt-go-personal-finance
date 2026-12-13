@@ -3,6 +3,8 @@ package api
 import (
 	"context"
 	"errors"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 	"io"
 	"ledger"
 	"ledger/service"
@@ -111,6 +113,17 @@ func (h *Handler) listBudgets(w http.ResponseWriter, r *http.Request) {
 }
 
 func internalError(w http.ResponseWriter, err error) {
+	switch status.Code(err) {
+	case codes.InvalidArgument:
+		writeError(w, 400, status.Convert(err).Message())
+		return
+	case codes.FailedPrecondition, codes.Aborted:
+		writeError(w, 409, status.Convert(err).Message())
+		return
+	case codes.DeadlineExceeded, codes.Canceled:
+		writeError(w, 504, "request timed out or canceled")
+		return
+	}
 	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 		writeError(w, http.StatusGatewayTimeout, "request timed out or canceled")
 		return

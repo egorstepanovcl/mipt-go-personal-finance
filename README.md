@@ -2,24 +2,25 @@
 
 Домашние задания по дисциплине «Язык Go». [Условия заданий](specifications/).
 
-Gateway принимает HTTP-запросы, Ledger проверяет бюджеты и хранит данные в PostgreSQL. Redis кеширует отчёты на 30 секунд. Суммы в API указаны в копейках.
+Gateway принимает HTTP-запросы и вызывает отдельный Ledger по gRPC. Ledger проверяет бюджеты и хранит данные в PostgreSQL. Redis кеширует отчёты на 30 секунд. Суммы в API и protobuf указаны в копейках.
 
 ## Запуск
 
-Нужны Go и Docker. Из корня репозитория:
+Нужны Go, Make и Docker. Из корня репозитория:
 
 ```sh
-docker compose up -d --wait db redis
-cd services/ledger
-go run ./cmd/goose up
-cd ../..
-docker compose up -d --build --wait gateway
+cp .env.example .env
+make compose-up
 curl localhost:8080/ping
 docker compose exec gateway wget -qO- http://localhost:8080/ping
 docker compose ps
 ```
 
-Gateway работает на `localhost:8080`, база внутри сети доступна как `db`, кеш — как `redis`. Ledger используется как библиотека и отдельно в Compose не запускается. Остановка: `docker compose down`; данные остаются в томе.
+`make compose-up` запускает БД и Redis, применяет миграции и поднимает Ledger и Gateway. Gateway работает на `localhost:8080`, Ledger внутри сети — на `ledger:50051`. Остановка: `make compose-down`; данные остаются в томе.
+
+`make build`, `make test`, `make logs` — сборка, тесты и логи. `make migrate-up` / `make migrate-down` используют `DATABASE_URL` из `.env`; откат удаляет таблицы. `make proto` генерирует локальные protobuf-пакеты обоих модулей в Docker; исходный контракт — `proto/ledger/v1/ledger.proto`.
+
+`/ping` проверяет HTTP-сервер, `/ready` — доступность gRPC Ledger (200 или 503). SIGINT/SIGTERM останавливают приём запросов и дают текущим операциям до 5 секунд на завершение.
 
 Оба Dockerfile используют двухэтапную сборку. Контекст — корень репозитория, поскольку Gateway зависит от соседнего модуля Ledger:
 
@@ -31,14 +32,14 @@ docker build -f services/ledger/Dockerfile -t finance-ledger .
 Для отдельного запуска Gateway после миграций (Compose Gateway должен быть остановлен):
 
 ```sh
-docker run --rm --name finance-gateway -p 8080:8080 -e DATABASE_URL=postgres://postgres:postgres@host.docker.internal:5432/cashapp?sslmode=disable -e REDIS_ADDR=host.docker.internal:6379 finance-gateway
+docker run --rm --name finance-gateway --network mipt-go-personal-finance_default -p 8080:8080 -e LEDGER_ADDR=ledger:50051 finance-gateway
 ```
 
 Остановить его можно командой `docker stop finance-gateway`.
 
 [Настройки](.env.example) задаются через переменные окружения: `DATABASE_URL` или `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASS`, `DB_NAME`; для Redis — `REDIS_ADDR`, `REDIS_DB`, `REDIS_PASSWORD`. Для локального запуска подходят значения по умолчанию.
 
-В Compose подключения Gateway заданы внутри файла; внешние порты меняются через `DB_PORT`, `REDIS_PORT`, `GATEWAY_PORT`, таймаут — через `REQUEST_TIMEOUT`.
+Для локальных процессов: `LEDGER_ADDR=localhost:50051`, `LEDGER_PORT=50051`, `GATEWAY_PORT=8080`, `REQUEST_TIMEOUT=2s`. В Compose `COMPOSE_LEDGER_ADDR` задаёт адрес Ledger для Gateway, `LEDGER_DATABASE_URL` — DSN базы по хосту `db`. `DATABASE_URL` нужен для миграций с хоста. При смене учётных данных обновите оба DSN и `DB_USER` / `DB_PASS` / `DB_NAME`. Внешние порты: `DB_PORT`, `REDIS_PORT`, `GATEWAY_PORT`.
 
 Миграции Goose запускаются из `services/ledger`: `go run ./cmd/goose up`, откат — `go run ./cmd/goose down`. Откат удаляет таблицы с данными.
 
@@ -121,7 +122,7 @@ curl 'localhost:8080/api/transactions/bulk?workers=4' -H 'Content-Type: applicat
 - `ledger.New(ctx)` — фабрика: подключает PostgreSQL и Redis, собирает сервис и возвращает функцию закрытия ресурсов.
 - `gateway/internal/api` — DTO и HTTP-обработчики, получающие сервис через `NewHandler(service)`.
 
-Домен и сервис доступны вне `internal`, поскольку Gateway — отдельный Go-модуль. Gateway вызывает фабрику, откладывает `closeFn()` через `defer` и не обращается к хранилищу напрямую. Пакетный API предыдущих заданий оставлен для совместимости тестов; рабочий HTTP-сервер использует экземпляр сервиса с независимыми подключениями.
+Gateway использует доменные типы как внутренний контракт адаптера, но все рабочие вызовы выполняются через локальный сгенерированный gRPC-клиент. Фабрика и бизнес-логика запускаются только в Ledger. Пакетный API предыдущих заданий оставлен для совместимости тестов.
 
 ## Домашнее задание 1
 
