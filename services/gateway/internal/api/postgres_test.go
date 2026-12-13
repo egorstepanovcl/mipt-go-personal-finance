@@ -110,6 +110,17 @@ func testSQLRoundTrip(t *testing.T, ctx context.Context, isolated *sql.DB) {
 
 func testRollback(t *testing.T, isolated *sql.DB) {
 	t.Helper()
+	// Remove the cached list before checking a failed database read.
+	addr := os.Getenv("REDIS_ADDR")
+	if addr == "" {
+		addr = "localhost:6379"
+	}
+	index, _ := strconv.Atoi(os.Getenv("REDIS_DB"))
+	cache := redis.NewClient(&redis.Options{Addr: addr, DB: index, Password: os.Getenv("REDIS_PASSWORD")})
+	defer cache.Close()
+	if err := cache.Del(context.Background(), "budgets:all").Err(); err != nil {
+		t.Fatal(err)
+	}
 	if err := goose.Down(isolated, "../../../ledger/migrations"); err != nil {
 		t.Fatal(err)
 	}

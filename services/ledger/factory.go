@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"github.com/redis/go-redis/v9"
+	budgetcache "ledger/internal/cache"
 	"ledger/internal/repository/pg"
 	"ledger/service"
 	"log"
@@ -31,7 +32,7 @@ func New(ctx context.Context) (Service, func(), error) {
 	}
 	repo := pg.New(db)
 	log.Println("Ledger connected to PostgreSQL and Redis")
-	return service.New(repo, repo, &reportProvider{db, cache}), closeFn, nil
+	return &budgetcache.Budgets{Service: service.New(repo, repo, &reportProvider{db, cache}), Redis: cache}, closeFn, nil
 }
 
 // CompatibilityService сохраняет пакетный API предыдущих домашних заданий в тестах.

@@ -29,7 +29,9 @@ services:
       dockerfile: services/ledger/Dockerfile
     environment:
       DATABASE_URL: ${LEDGER_DATABASE_URL:-postgres://postgres:postgres@db:5432/cashapp?sslmode=disable}
-      REDIS_ADDR: redis:6379
+      REDIS_ADDR: ${LEDGER_REDIS_ADDR:-redis:6379}
+      REDIS_DB: ${REDIS_DB:-0}
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
       LEDGER_PORT: ${LEDGER_PORT:-50051}
     depends_on:
       db:

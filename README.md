@@ -1,5 +1,7 @@
 # Система аналитики личных трат
 
+Автор: Egor Stepanov.
+
 Домашние задания по дисциплине «Язык Go». [Условия заданий](specifications/).
 
 Gateway принимает HTTP-запросы и вызывает отдельный Ledger по gRPC. Ledger проверяет бюджеты и хранит данные в PostgreSQL. Redis кеширует отчёты на 30 секунд. Суммы в API и protobuf указаны в копейках.
@@ -67,6 +69,28 @@ curl 'localhost:8080/api/reports/summary?from=2026-11-01&to=2026-11-30'
 ```
 
 Два запроса отчёта покажут `cache miss` и `cache hit` в логах. Новые траты появятся в закешированном отчёте после истечения TTL. Транзакция сверх бюджета отклоняется без сохранения.
+
+## Redis: итоговое задание
+
+Ledger хранит JSON отчётов в `report:summary:<from>:<to>` на 30 секунд, список бюджетов — в `budgets:all` на 15 секунд. Успешный `SetBudget` удаляет кеш списка. Проверка лимита всегда читает PostgreSQL. При недоступном или повреждённом кеше чтение выполняется из БД; при параллельном обновлении список может устареть до истечения TTL.
+
+Подключение задают `REDIS_ADDR`, `REDIS_DB`, `REDIS_PASSWORD`; в Compose адрес Ledger задаётся через `LEDGER_REDIS_ADDR`. Для внешнего Redis с паролем укажите его адрес и пароль; встроенный Redis используется без пароля и публикуется только на localhost.
+
+После `make compose-up` выполните запросы дважды:
+
+```sh
+curl localhost:8080/api/budgets
+curl localhost:8080/api/budgets
+curl 'localhost:8080/api/reports/summary?from=2026-11-01&to=2026-11-30'
+curl 'localhost:8080/api/reports/summary?from=2026-11-01&to=2026-11-30'
+docker compose logs ledger
+docker compose exec redis redis-cli TTL budgets:all
+docker compose exec redis redis-cli TTL report:summary:2026-11-01:2026-11-30
+```
+
+В логах появятся `cache miss` и `cache hit`; TTL уменьшается, после истечения следующий запрос снова читает БД. Для проверки с `REDIS_DB`, отличным от 0, добавьте `-n <номер>` к `redis-cli`.
+
+Тест `TestBudgetsRedis` проверяет hit/miss, TTL, сброс и повреждённый JSON на настоящем Redis: задайте `RUN_DATABASE_TESTS=1`, `REDIS_ADDR` и запустите `go test -v ./internal/cache` из `services/ledger`. Он использует ключ `budgets:all` в Redis DB 15 — запускайте на отдельном тестовом Redis. Отчёт и его TTL проверяет `TestPostgresAndRedis` в Gateway.
 
 ## Тесты
 
