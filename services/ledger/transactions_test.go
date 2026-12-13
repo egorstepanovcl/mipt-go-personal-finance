@@ -21,7 +21,7 @@ func TestTransactions(t *testing.T) {
 			t.Fatal("expected an error for zero amount")
 		}
 		input := tx
-		input.ID = 99 // Идентификатор назначает хранилище, а не вызывающий код.
+		input.ID = 99
 		if err := AddTransaction(input); err != nil {
 			t.Fatalf("AddTransaction: %v", err)
 		}

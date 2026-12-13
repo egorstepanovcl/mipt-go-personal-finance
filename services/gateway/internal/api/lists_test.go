@@ -1,8 +1,9 @@
 package api
 
 import (
-	"ledger"
 	"testing"
+
+	"ledger"
 )
 
 func mustTransactions(t *testing.T) []ledger.Transaction {
@@ -13,6 +14,7 @@ func mustTransactions(t *testing.T) []ledger.Transaction {
 	}
 	return v
 }
+
 func mustBudgets(t *testing.T) []ledger.Budget {
 	t.Helper()
 	v, err := ledger.ListBudgets()

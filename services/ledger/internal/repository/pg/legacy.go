@@ -3,8 +3,9 @@ package pg
 import (
 	"context"
 	"database/sql"
-	"ledger/domain"
 	"time"
+
+	"ledger/domain"
 )
 
 func operationContext(parent context.Context) (context.Context, context.CancelFunc) {

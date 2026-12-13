@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"ledger"
 	"net/url"
 	"os"
 	"reflect"
@@ -14,6 +13,8 @@ import (
 
 	"github.com/pressly/goose/v3"
 	"github.com/redis/go-redis/v9"
+
+	"ledger"
 )
 
 // Запускается только явно, создаёт и удаляет собственную PostgreSQL-схему.
@@ -110,7 +111,7 @@ func testSQLRoundTrip(t *testing.T, ctx context.Context, isolated *sql.DB) {
 
 func testRollback(t *testing.T, isolated *sql.DB) {
 	t.Helper()
-	// Remove the cached list before checking a failed database read.
+	// Сбрасываем кеш, чтобы проверить ошибку чтения из БД.
 	addr := os.Getenv("REDIS_ADDR")
 	if addr == "" {
 		addr = "localhost:6379"
@@ -121,7 +122,7 @@ func testRollback(t *testing.T, isolated *sql.DB) {
 	if err := cache.Del(context.Background(), "budgets:all").Err(); err != nil {
 		t.Fatal(err)
 	}
-	if err := goose.Down(isolated, "../../../ledger/migrations"); err != nil {
+	if err := goose.DownTo(isolated, "../../../ledger/migrations", 0); err != nil {
 		t.Fatal(err)
 	}
 	var tableExists bool

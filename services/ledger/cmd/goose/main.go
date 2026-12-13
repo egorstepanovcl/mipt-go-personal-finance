@@ -2,11 +2,13 @@ package main
 
 import (
 	"context"
-	"github.com/pressly/goose/v3"
-	"ledger"
 	"log"
 	"os"
 	"time"
+
+	"github.com/pressly/goose/v3"
+
+	"ledger"
 )
 
 func main() {
@@ -14,6 +16,7 @@ func main() {
 		log.Fatal(err)
 	}
 }
+
 func run() error {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()

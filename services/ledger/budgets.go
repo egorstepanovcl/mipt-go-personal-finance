@@ -4,8 +4,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"ledger/domain"
 	"sort"
+
+	"ledger/domain"
 )
 
 type Budget = domain.Budget
@@ -58,7 +59,6 @@ func LoadBudgets(r io.Reader) error {
 	if loaded == nil {
 		return fmt.Errorf("parse budgets JSON: expected an array of budgets")
 	}
-	// Проверяем весь массив до изменения хранилища.
 	for i, b := range loaded {
 		if err := b.Validate(); err != nil {
 			return fmt.Errorf("validate budget %d: %w", i+1, err)

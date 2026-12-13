@@ -3,9 +3,10 @@ package service
 import (
 	"context"
 	"errors"
-	"ledger/domain"
 	"testing"
 	"time"
+
+	"ledger/domain"
 )
 
 type fake struct {
@@ -17,14 +18,17 @@ func (f *fake) SetBudget(ctx context.Context, b domain.Budget) error { f.budget 
 func (f *fake) GetBudget(ctx context.Context, c string) (domain.Budget, bool, error) {
 	return f.budget, f.budget.Category == c, nil
 }
+
 func (f *fake) ListBudgets(ctx context.Context) ([]domain.Budget, error) {
 	return []domain.Budget{f.budget}, nil
 }
+
 func (f *fake) Insert(ctx context.Context, v domain.Transaction) (domain.Transaction, error) {
 	v.ID = len(f.values) + 1
 	f.values = append(f.values, v)
 	return v, nil
 }
+
 func (f *fake) Sum(ctx context.Context, c string) (int64, error) {
 	var sum int64
 	for _, v := range f.values {
@@ -34,12 +38,15 @@ func (f *fake) Sum(ctx context.Context, c string) (int64, error) {
 	}
 	return sum, nil
 }
+
 func (f *fake) ListTransactions(ctx context.Context) ([]domain.Transaction, error) {
 	return f.values, nil
 }
+
 func (f *fake) WithinCategory(ctx context.Context, _ string, fn func(domain.Repositories) error) error {
 	return fn(f)
 }
+
 func TestService(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
@@ -66,6 +73,7 @@ func TestService(t *testing.T) {
 		})
 	}
 }
+
 func TestValidationBeforeStorage(t *testing.T) {
 	r := &fake{}
 	s := New(r, r, nil)

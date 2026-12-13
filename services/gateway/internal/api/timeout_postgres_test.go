@@ -3,12 +3,13 @@ package api
 import (
 	"context"
 	"database/sql"
-	"github.com/redis/go-redis/v9"
 	"net/http/httptest"
 	"os"
 	"strconv"
 	"testing"
 	"time"
+
+	"github.com/redis/go-redis/v9"
 )
 
 func testSQLTimeout(t *testing.T, db *sql.DB) {

@@ -50,25 +50,32 @@ type Budgets interface {
 	GetBudget(context.Context, string) (Budget, bool, error)
 	ListBudgets(context.Context) ([]Budget, error)
 }
+
 type Expenses interface {
 	Insert(context.Context, Transaction) (Transaction, error)
 	ListTransactions(context.Context) ([]Transaction, error)
 	Sum(context.Context, string) (int64, error)
 }
+
 type Repositories interface {
 	Budgets
 	Expenses
 }
+
 type UnitOfWork interface {
 	WithinCategory(context.Context, string, func(Repositories) error) error
 }
+
 type Reports interface {
 	GetReportSummary(context.Context, string, string) (ReportSummary, error)
 }
+
 type CategoryTotal struct {
-	Category string `json:"category"`
-	Amount   int64  `json:"amount"`
+	BudgetPercent *float64 `json:"budget_percent,omitempty"`
+	Category      string   `json:"category"`
+	Amount        int64    `json:"amount"`
 }
+
 type ReportSummary struct {
 	From       string          `json:"from"`
 	To         string          `json:"to"`

@@ -21,6 +21,7 @@ func (b *responseBuffer) WriteHeader(code int) {
 		b.status = code
 	}
 }
+
 func (b *responseBuffer) Write(p []byte) (int, error) {
 	if b.status == 0 {
 		b.status = http.StatusOK

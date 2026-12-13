@@ -19,6 +19,7 @@ type reportFake struct {
 func (f *reportFake) Categories(ctx context.Context, _, _ string) ([]string, error) {
 	return []string{"Food", "Transport"}, ctx.Err()
 }
+
 func (f *reportFake) SumPeriod(ctx context.Context, c, _, _ string) (int64, error) {
 	f.started <- c
 	select {
@@ -31,6 +32,7 @@ func (f *reportFake) SumPeriod(ctx context.Context, c, _, _ string) (int64, erro
 	}
 	return 100, nil
 }
+
 func TestConcurrentReport(t *testing.T) {
 	f := &reportFake{started: make(chan string, 2), release: make(chan struct{})}
 	done := make(chan error, 1)
@@ -54,6 +56,7 @@ func TestConcurrentReport(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
 func TestReportCancellationStopsHeartbeat(t *testing.T) {
 	var output bytes.Buffer
 	old := log.Writer()
@@ -72,6 +75,7 @@ func TestReportCancellationStopsHeartbeat(t *testing.T) {
 		}
 	}
 }
+
 func TestReportError(t *testing.T) {
 	f := &reportFake{started: make(chan string, 2), release: make(chan struct{}), fail: true}
 	close(f.release)

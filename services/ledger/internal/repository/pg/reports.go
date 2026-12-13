@@ -18,6 +18,7 @@ func (r *Repository) Categories(ctx context.Context, from, to string) ([]string,
 	}
 	return values, rows.Err()
 }
+
 func (r *Repository) SumPeriod(ctx context.Context, category, from, to string) (int64, error) {
 	var sum int64
 	err := r.q.QueryRowContext(ctx, `SELECT (COALESCE(SUM(amount),0)*100)::bigint FROM expenses WHERE category=$1 AND date BETWEEN $2 AND $3`, category, from, to).Scan(&sum)

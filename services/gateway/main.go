@@ -4,17 +4,21 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"gateway/internal/api"
-	"gateway/internal/remote"
-	"google.golang.org/grpc"
-	"google.golang.org/grpc/credentials/insecure"
-	healthpb "google.golang.org/grpc/health/grpc_health_v1"
 	"log"
 	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
 	"time"
+
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials/insecure"
+	healthpb "google.golang.org/grpc/health/grpc_health_v1"
+
+	"gateway/internal/api"
+	"gateway/internal/auth"
+	"gateway/internal/remote"
+	pb "gateway/ledger/v1"
 )
 
 func main() {
@@ -22,6 +26,7 @@ func main() {
 		log.Fatal(err)
 	}
 }
+
 func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -64,7 +69,21 @@ func run() error {
 	if port == "" {
 		port = "8080"
 	}
-	server := &http.Server{Addr: ":" + port, Handler: mux, ReadHeaderTimeout: 5 * time.Second}
+	key, err := auth.LoadKey()
+	if err != nil {
+		return err
+	}
+	authAddr := os.Getenv("AUTH_ADDR")
+	if authAddr == "" {
+		authAddr = "localhost:50052"
+	}
+	authConn, err := grpc.NewClient(authAddr, grpc.WithTransportCredentials(insecure.NewCredentials()))
+	if err != nil {
+		return err
+	}
+	defer authConn.Close()
+	secured := api.Authorized(mux, pb.NewAuthServiceClient(authConn), key, timeout)
+	server := &http.Server{Addr: ":" + port, Handler: secured, ReadHeaderTimeout: 5 * time.Second}
 	done := make(chan error, 1)
 	go func() { done <- server.ListenAndServe() }()
 	log.Printf("Gateway listening on :%s; Ledger target %s", port, addr)

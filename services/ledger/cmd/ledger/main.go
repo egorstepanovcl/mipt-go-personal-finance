@@ -2,18 +2,20 @@ package main
 
 import (
 	"context"
-	"google.golang.org/grpc"
-	"google.golang.org/grpc/health"
-	healthpb "google.golang.org/grpc/health/grpc_health_v1"
-	"ledger"
-	pb "ledger/ledger/v1"
-	"ledger/rpc"
 	"log"
 	"net"
 	"os"
 	"os/signal"
 	"syscall"
 	"time"
+
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/health"
+	healthpb "google.golang.org/grpc/health/grpc_health_v1"
+
+	"ledger"
+	pb "ledger/ledger/v1"
+	"ledger/rpc"
 )
 
 func main() {
@@ -21,6 +23,7 @@ func main() {
 		log.Fatal(err)
 	}
 }
+
 func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()

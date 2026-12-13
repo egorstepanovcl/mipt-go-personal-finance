@@ -3,10 +3,11 @@ package service
 import (
 	"context"
 	"errors"
-	"ledger/domain"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"ledger/domain"
 )
 
 func TestImport(t *testing.T) {
@@ -43,6 +44,7 @@ func TestImport(t *testing.T) {
 		}
 	}
 }
+
 func TestImportCancellation(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -59,6 +61,7 @@ func TestImportCancellation(t *testing.T) {
 		t.Fatalf("summary=%+v calls=%d err=%v", got, calls, err)
 	}
 }
+
 func TestImportEmptyAndInvalidWorkers(t *testing.T) {
 	create := func(context.Context, domain.Transaction) (domain.Transaction, error) {
 		t.Fatal("unexpected call")

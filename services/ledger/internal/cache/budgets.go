@@ -3,17 +3,19 @@ package cache
 import (
 	"context"
 	"encoding/json"
-	"github.com/redis/go-redis/v9"
-	"ledger/domain"
-	"ledger/service"
 	"log"
 	"time"
+
+	"github.com/redis/go-redis/v9"
+
+	"ledger/domain"
+	"ledger/service"
 )
 
 const BudgetsKey = "budgets:all"
 const BudgetsTTL = 15 * time.Second
 
-// Budgets caches only the public list; budget checks still read PostgreSQL.
+// Лимит при записи проверяется напрямую в PostgreSQL.
 type Budgets struct {
 	service.Service
 	Redis *redis.Client
@@ -47,6 +49,7 @@ func (s *Budgets) ListBudgets(ctx context.Context) ([]domain.Budget, error) {
 	}
 	return values, nil
 }
+
 func (s *Budgets) SetBudget(ctx context.Context, b domain.Budget) error {
 	if err := s.Service.SetBudget(ctx, b); err != nil {
 		return err

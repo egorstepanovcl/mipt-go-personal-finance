@@ -2,10 +2,11 @@ package service
 
 import (
 	"context"
-	"ledger/domain"
 	"log"
 	"sync"
 	"time"
+
+	"ledger/domain"
 )
 
 type ReportSource interface {

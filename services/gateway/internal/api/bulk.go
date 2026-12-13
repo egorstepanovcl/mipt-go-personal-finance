@@ -1,10 +1,11 @@
 package api
 
 import (
-	"ledger/domain"
-	"ledger/service"
 	"net/http"
 	"strconv"
+
+	"ledger/domain"
+	"ledger/service"
 )
 
 func (h *Handler) bulkTransactions(w http.ResponseWriter, r *http.Request) {

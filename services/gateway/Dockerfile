@@ -7,9 +7,11 @@ RUN go mod download
 COPY services /src/services
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/gateway .
 
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/auth ./cmd/auth
+
 FROM alpine:3.23 AS runner
 WORKDIR /app
-COPY --from=builder /out/gateway ./gateway
+COPY --from=builder /out/ ./
 USER 65532:65532
 EXPOSE 8080
 CMD ["./gateway"]

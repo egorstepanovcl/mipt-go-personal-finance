@@ -10,6 +10,7 @@ func mustTransactions(t *testing.T) []Transaction {
 	}
 	return v
 }
+
 func mustBudgets(t *testing.T) []Budget {
 	t.Helper()
 	v, err := ListBudgets()

@@ -4,8 +4,9 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"ledger/domain"
 	"time"
+
+	"ledger/domain"
 )
 
 type queryer interface {
@@ -13,6 +14,7 @@ type queryer interface {
 	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
 	QueryRowContext(context.Context, string, ...any) *sql.Row
 }
+
 type Repository struct {
 	db *sql.DB
 	q  queryer
@@ -39,12 +41,14 @@ func (r *Repository) WithinCategory(ctx context.Context, category string, fn fun
 	}
 	return tx.Commit()
 }
+
 func (r *Repository) SetBudget(ctx context.Context, b domain.Budget) error {
 	ctx, cancel := operationContext(ctx)
 	defer cancel()
 	_, err := r.q.ExecContext(ctx, `INSERT INTO budgets(category,limit_amount) VALUES ($1,$2::numeric/100) ON CONFLICT(category) DO UPDATE SET limit_amount=EXCLUDED.limit_amount`, b.Category, b.Limit)
 	return err
 }
+
 func (r *Repository) GetBudget(ctx context.Context, category string) (domain.Budget, bool, error) {
 	ctx, cancel := operationContext(ctx)
 	defer cancel()
@@ -55,6 +59,7 @@ func (r *Repository) GetBudget(ctx context.Context, category string) (domain.Bud
 	}
 	return b, err == nil, err
 }
+
 func (r *Repository) Sum(ctx context.Context, category string) (int64, error) {
 	ctx, cancel := operationContext(ctx)
 	defer cancel()
@@ -62,15 +67,18 @@ func (r *Repository) Sum(ctx context.Context, category string) (int64, error) {
 	err := r.q.QueryRowContext(ctx, `SELECT (COALESCE(SUM(amount),0)*100)::bigint FROM expenses WHERE category=$1`, category).Scan(&sum)
 	return sum, err
 }
+
 func (r *Repository) Insert(ctx context.Context, t domain.Transaction) (domain.Transaction, error) {
 	ctx, cancel := operationContext(ctx)
 	defer cancel()
 	err := r.q.QueryRowContext(ctx, `INSERT INTO expenses(amount,category,description,date) VALUES ($1::numeric/100,$2,$3,$4) RETURNING id`, t.Amount, t.Category, t.Description, t.Date.Format(time.DateOnly)).Scan(&t.ID)
 	return t, err
 }
+
 func (r *Repository) ListBudgets(ctx context.Context) ([]domain.Budget, error) {
 	return FetchBudgets(ctx, r.db)
 }
+
 func (r *Repository) ListTransactions(ctx context.Context) ([]domain.Transaction, error) {
 	return FetchTransactions(ctx, r.db)
 }

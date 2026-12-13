@@ -2,8 +2,9 @@ package ledger
 
 import (
 	"errors"
-	"ledger/domain"
 	"sync"
+
+	"ledger/domain"
 )
 
 var storageMu sync.RWMutex
@@ -12,7 +13,6 @@ var ErrNotInitialized = errors.New("Ledger is not initialized; connect PostgreSQ
 
 var ErrBudgetExceeded = domain.ErrBudgetExceeded
 
-// Reset очищает хранилище и счётчик ID для изоляции тестовых сценариев.
 // Тесты, использующие общее хранилище, должны выполняться последовательно.
 func Reset() {
 	storageMu.Lock()

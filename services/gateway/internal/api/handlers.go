@@ -3,14 +3,16 @@ package api
 import (
 	"context"
 	"errors"
-	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/status"
 	"io"
-	"ledger"
-	"ledger/service"
 	"log"
 	"net/http"
 	"time"
+
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+
+	"ledger"
+	"ledger/service"
 )
 
 type Handler struct{ service ledger.Service }
@@ -26,6 +28,8 @@ func NewHandler(s ledger.Service, timeouts ...time.Duration) http.Handler {
 	mux.HandleFunc("/api/transactions/bulk", h.bulkTransactions)
 	mux.HandleFunc("/api/budgets", methods(h.listBudgets, h.createBudget))
 	mux.HandleFunc("/api/reports/summary", h.reportSummary)
+	mux.HandleFunc("/api/transactions/export.csv", h.exportCSV)
+	mux.HandleFunc("/api/transactions/import.csv", h.importCSV)
 	mux.HandleFunc("/ping", ping)
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "not found")
@@ -114,10 +118,16 @@ func (h *Handler) listBudgets(w http.ResponseWriter, r *http.Request) {
 
 func internalError(w http.ResponseWriter, err error) {
 	switch status.Code(err) {
+	case codes.Unauthenticated:
+		writeError(w, 401, "invalid credentials")
+		return
+	case codes.PermissionDenied:
+		writeError(w, 403, "invalid invitation")
+		return
 	case codes.InvalidArgument:
 		writeError(w, 400, status.Convert(err).Message())
 		return
-	case codes.FailedPrecondition, codes.Aborted:
+	case codes.AlreadyExists, codes.FailedPrecondition, codes.Aborted:
 		writeError(w, 409, status.Convert(err).Message())
 		return
 	case codes.DeadlineExceeded, codes.Canceled:

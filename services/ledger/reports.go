@@ -5,12 +5,14 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"log"
+	"time"
+
 	"github.com/redis/go-redis/v9"
+
 	"ledger/domain"
 	"ledger/internal/repository/pg"
 	"ledger/service"
-	"log"
-	"time"
 )
 
 var ErrReportPeriod = errors.New("from and to must be valid YYYY-MM-DD dates, from <= to")
@@ -26,6 +28,7 @@ type reportProvider struct {
 func GetReportSummary(ctx context.Context, from, to string) (ReportSummary, error) {
 	return (&reportProvider{database, reportCache}).GetReportSummary(ctx, from, to)
 }
+
 func (p *reportProvider) GetReportSummary(ctx context.Context, from, to string) (ReportSummary, error) {
 	start, e1 := time.Parse(time.DateOnly, from)
 	end, e2 := time.Parse(time.DateOnly, to)
@@ -49,6 +52,20 @@ func (p *reportProvider) GetReportSummary(ctx context.Context, from, to string) 
 	report, err := service.CalculateReport(ctx, pg.New(p.database), from, to)
 	if err != nil {
 		return ReportSummary{}, err
+	}
+	budgets, err := pg.New(p.database).ListBudgets(ctx)
+	if err != nil {
+		return ReportSummary{}, err
+	}
+	limits := make(map[string]int, len(budgets))
+	for _, b := range budgets {
+		limits[b.Category] = b.Limit
+	}
+	for i, c := range report.Categories {
+		if limit := limits[c.Category]; limit > 0 {
+			percent := float64(c.Amount) * 100 / float64(limit)
+			report.Categories[i].BudgetPercent = &percent
+		}
 	}
 	data, err := json.Marshal(report)
 	if err != nil {

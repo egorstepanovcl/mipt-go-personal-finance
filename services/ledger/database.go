@@ -51,7 +51,6 @@ func OpenDatabase(ctx context.Context) (*sql.DB, error) {
 	return db, nil
 }
 
-// Initialize вызывается один раз до запуска HTTP-сервера. Ошибка не включает переход на память.
 func Initialize(ctx context.Context) error {
 	db, err := OpenDatabase(ctx)
 	if err != nil {
@@ -74,7 +73,6 @@ func Initialize(ctx context.Context) error {
 	return nil
 }
 
-// Close вызывается после остановки всех запросов.
 func Close() {
 	memoryForTests = false
 	if reportCache != nil {

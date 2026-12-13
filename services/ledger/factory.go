@@ -3,13 +3,15 @@ package ledger
 import (
 	"context"
 	"fmt"
-	"github.com/redis/go-redis/v9"
-	budgetcache "ledger/internal/cache"
-	"ledger/internal/repository/pg"
-	"ledger/service"
 	"log"
 	"os"
 	"strconv"
+
+	"github.com/redis/go-redis/v9"
+
+	budgetcache "ledger/internal/cache"
+	"ledger/internal/repository/pg"
+	"ledger/service"
 )
 
 type Service = service.Service
@@ -35,7 +37,6 @@ func New(ctx context.Context) (Service, func(), error) {
 	return &budgetcache.Budgets{Service: service.New(repo, repo, &reportProvider{db, cache}), Redis: cache}, closeFn, nil
 }
 
-// CompatibilityService сохраняет пакетный API предыдущих домашних заданий в тестах.
 type CompatibilityService struct{}
 
 func (s CompatibilityService) ImportTransactions(ctx context.Context, values []Transaction, workers int) (service.ImportSummary, error) {
@@ -48,6 +49,7 @@ func (CompatibilityService) SetBudget(ctx context.Context, b Budget) error {
 	}
 	return SetBudget(b)
 }
+
 func (CompatibilityService) ListBudgets(ctx context.Context) ([]Budget, error) { return ListBudgets() }
 func (CompatibilityService) CreateTransaction(ctx context.Context, t Transaction) (Transaction, error) {
 	if err := t.Validate(); err != nil {
@@ -55,9 +57,11 @@ func (CompatibilityService) CreateTransaction(ctx context.Context, t Transaction
 	}
 	return CreateTransaction(t)
 }
+
 func (CompatibilityService) ListTransactions(ctx context.Context) ([]Transaction, error) {
 	return ListTransactions()
 }
+
 func (CompatibilityService) GetReportSummary(ctx context.Context, f, t string) (ReportSummary, error) {
 	return GetReportSummary(ctx, f, t)
 }

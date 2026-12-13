@@ -3,13 +3,15 @@ package rpc
 import (
 	"context"
 	"errors"
+	"time"
+
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/emptypb"
+
 	"ledger"
 	pb "ledger/ledger/v1"
 	"ledger/service"
-	"time"
 )
 
 type Server struct {
@@ -33,17 +35,21 @@ func rpcError(err error) error {
 	}
 	return status.Error(codes.Internal, "internal server error")
 }
+
 func transaction(t *pb.Transaction) ledger.Transaction {
 	date, _ := time.Parse(time.DateOnly, t.GetDate())
 	return ledger.Transaction{ID: int(t.GetId()), Amount: int(t.GetAmount()), Category: t.GetCategory(), Description: t.GetDescription(), Date: date}
 }
+
 func wire(t ledger.Transaction) *pb.Transaction {
 	return &pb.Transaction{Id: int64(t.ID), Amount: int64(t.Amount), Category: t.Category, Description: t.Description, Date: t.Date.Format(time.DateOnly)}
 }
+
 func (s *Server) AddTransaction(ctx context.Context, r *pb.CreateTransactionRequest) (*pb.Transaction, error) {
 	t, e := s.Service.CreateTransaction(ctx, transaction(r.GetTransaction()))
 	return wire(t), rpcError(e)
 }
+
 func (s *Server) ListTransactions(ctx context.Context, _ *emptypb.Empty) (*pb.ListTransactionsResponse, error) {
 	ts, e := s.Service.ListTransactions(ctx)
 	r := &pb.ListTransactionsResponse{}
@@ -52,11 +58,13 @@ func (s *Server) ListTransactions(ctx context.Context, _ *emptypb.Empty) (*pb.Li
 	}
 	return r, rpcError(e)
 }
+
 func (s *Server) SetBudget(ctx context.Context, r *pb.CreateBudgetRequest) (*pb.Budget, error) {
 	b := r.GetBudget()
 	e := s.Service.SetBudget(ctx, ledger.Budget{Category: b.GetCategory(), Limit: int(b.GetLimit())})
 	return b, rpcError(e)
 }
+
 func (s *Server) ListBudgets(ctx context.Context, _ *emptypb.Empty) (*pb.ListBudgetsResponse, error) {
 	bs, e := s.Service.ListBudgets(ctx)
 	r := &pb.ListBudgetsResponse{}
@@ -65,14 +73,16 @@ func (s *Server) ListBudgets(ctx context.Context, _ *emptypb.Empty) (*pb.ListBud
 	}
 	return r, rpcError(e)
 }
+
 func (s *Server) GetReportSummary(ctx context.Context, q *pb.ReportSummaryRequest) (*pb.ReportSummaryResponse, error) {
 	v, e := s.Service.GetReportSummary(ctx, q.GetFrom(), q.GetTo())
 	r := &pb.ReportSummaryResponse{From: v.From, To: v.To, Total: v.Total}
 	for _, c := range v.Categories {
-		r.Categories = append(r.Categories, &pb.CategoryTotal{Category: c.Category, Amount: c.Amount})
+		r.Categories = append(r.Categories, &pb.CategoryTotal{Category: c.Category, Amount: c.Amount, BudgetPercent: c.BudgetPercent})
 	}
 	return r, rpcError(e)
 }
+
 func (s *Server) ImportTransactions(ctx context.Context, q *pb.ImportRequest) (*pb.ImportResponse, error) {
 	ts := make([]ledger.Transaction, 0, len(q.Transactions))
 	for _, t := range q.Transactions {

@@ -3,10 +3,11 @@ package service
 import (
 	"context"
 	"errors"
-	"ledger/domain"
 	"sort"
 	"sync"
 	"sync/atomic"
+
+	"ledger/domain"
 )
 
 const DefaultWorkers = 4
@@ -18,15 +19,18 @@ type ImportError struct {
 	Index int    `json:"index"`
 	Error string `json:"error"`
 }
+
 type ImportSummary struct {
 	Accepted int64         `json:"accepted"`
 	Rejected int64         `json:"rejected"`
 	Errors   []ImportError `json:"errors"`
 }
+
 type importJob struct {
 	index int
 	value domain.Transaction
 }
+
 type importResult struct {
 	index int
 	err   error
@@ -73,6 +77,7 @@ func Import(ctx context.Context, values []domain.Transaction, workers int, creat
 	sort.Slice(summary.Errors, func(i, j int) bool { return summary.Errors[i].Index < summary.Errors[j].Index })
 	return summary, ctx.Err()
 }
+
 func sendJobs(ctx context.Context, jobs chan<- importJob, values []domain.Transaction) {
 	for i, value := range values {
 		if ctx.Err() != nil {
@@ -85,6 +90,7 @@ func sendJobs(ctx context.Context, jobs chan<- importJob, values []domain.Transa
 		}
 	}
 }
+
 func importWorker(ctx context.Context, jobs <-chan importJob, results chan<- importResult, create func(context.Context, domain.Transaction) (domain.Transaction, error)) {
 	for {
 		select {
@@ -98,7 +104,6 @@ func importWorker(ctx context.Context, jobs <-chan importJob, results chan<- imp
 				return
 			}
 			_, err := create(ctx, job.value)
-			// Коллектор работает до закрытия results, поэтому завершённый результат не теряется при отмене.
 			results <- importResult{job.index, err}
 		}
 	}

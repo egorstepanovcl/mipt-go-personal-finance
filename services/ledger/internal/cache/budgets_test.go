@@ -2,12 +2,14 @@ package cache
 
 import (
 	"context"
-	"github.com/redis/go-redis/v9"
-	"ledger/domain"
-	"ledger/service"
 	"os"
 	"testing"
 	"time"
+
+	"github.com/redis/go-redis/v9"
+
+	"ledger/domain"
+	"ledger/service"
 )
 
 type source struct {
@@ -20,6 +22,7 @@ func (s *source) ListBudgets(context.Context) ([]domain.Budget, error) {
 	s.reads++
 	return []domain.Budget{{Category: "Food", Limit: s.limit}}, nil
 }
+
 func (s *source) SetBudget(_ context.Context, b domain.Budget) error { s.limit = b.Limit; return nil }
 func TestBudgetsRedis(t *testing.T) {
 	if os.Getenv("RUN_DATABASE_TESTS") != "1" {

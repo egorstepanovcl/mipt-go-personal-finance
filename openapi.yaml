@@ -1,0 +1,216 @@
+openapi: 3.0.3
+info:
+  title: Аналитика личных трат
+  version: 1.0.0
+servers:
+  - url: http://localhost:8080
+security:
+  - bearer: []
+paths:
+  /ping:
+    get:
+      security: []
+      responses:
+        '200': {description: pong}
+  /ready:
+    get:
+      security: []
+      responses:
+        '200': {description: Ledger доступен}
+        '503': {description: Ledger недоступен}
+  /auth/register:
+    post:
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - {$ref: '#/components/schemas/Login'}
+                - type: object
+                  required: [invite]
+                  properties:
+                    invite: {type: string}
+      responses:
+        '201': {description: Пользователь зарегистрирован}
+        default: {$ref: '#/components/responses/Error'}
+  /auth/login:
+    post:
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Login'}
+      responses:
+        '200':
+          description: JWT на один час
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  token: {type: string}
+        default: {$ref: '#/components/responses/Error'}
+  /api/budgets:
+    get:
+      responses:
+        '200':
+          description: Бюджеты
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/Budget'}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Budget'}
+      responses:
+        '201': {description: Бюджет создан или обновлён}
+        default: {$ref: '#/components/responses/Error'}
+  /api/transactions:
+    get:
+      responses:
+        '200':
+          description: Расходы
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/Transaction'}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Transaction'}
+      responses:
+        '201':
+          description: Расход сохранён
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Transaction'}
+        '409': {$ref: '#/components/responses/Error'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/transactions/bulk:
+    post:
+      parameters:
+        - name: workers
+          in: query
+          schema: {type: integer, minimum: 1, maximum: 32, default: 4}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              items: {$ref: '#/components/schemas/Transaction'}
+      responses:
+        '200': {$ref: '#/components/responses/Import'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/transactions/import.csv:
+    post:
+      requestBody:
+        required: true
+        content:
+          text/csv:
+            schema: {type: string, format: binary}
+      responses:
+        '200': {$ref: '#/components/responses/Import'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/transactions/export.csv:
+    get:
+      responses:
+        '200':
+          description: CSV с полями amount,category,description,date
+          content:
+            text/csv:
+              schema: {type: string}
+        default: {$ref: '#/components/responses/Error'}
+  /api/reports/summary:
+    get:
+      parameters:
+        - name: from
+          in: query
+          required: true
+          schema: {type: string, format: date}
+        - name: to
+          in: query
+          required: true
+          schema: {type: string, format: date}
+      responses:
+        '200':
+          description: Расходы за период включительно
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  from: {type: string, format: date}
+                  to: {type: string, format: date}
+                  total: {type: integer, format: int64}
+                  categories:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        category: {type: string}
+                        amount: {type: integer, format: int64}
+                        budget_percent: {type: number}
+        default: {$ref: '#/components/responses/Error'}
+components:
+  securitySchemes:
+    bearer: {type: http, scheme: bearer, bearerFormat: JWT}
+  schemas:
+    Login:
+      type: object
+      required: [login, password]
+      properties:
+        login: {type: string}
+        password: {type: string, format: password}
+    Budget:
+      type: object
+      required: [category, limit]
+      properties:
+        category: {type: string}
+        limit: {type: integer, minimum: 1, description: Копейки}
+    Transaction:
+      type: object
+      required: [amount, category, date]
+      properties:
+        id: {type: integer, readOnly: true}
+        amount: {type: integer, minimum: 1, description: Копейки}
+        category: {type: string}
+        description: {type: string}
+        date: {type: string, format: date}
+  responses:
+    Error:
+      description: Ошибка запроса
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              error: {type: string}
+    Import:
+      description: Индексы записей начинаются с нуля
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              accepted: {type: integer}
+              rejected: {type: integer}
+              errors:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    index: {type: integer}
+                    error: {type: string}

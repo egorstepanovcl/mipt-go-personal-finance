@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"fmt"
+
 	"ledger/domain"
 )
 
@@ -14,6 +15,7 @@ type Service interface {
 	ListTransactions(context.Context) ([]domain.Transaction, error)
 	GetReportSummary(context.Context, string, string) (domain.ReportSummary, error)
 }
+
 type ValidationError struct{ Err error }
 
 func (e *ValidationError) Error() string { return e.Err.Error() }
@@ -28,18 +30,22 @@ type application struct {
 func New(r domain.Repositories, w domain.UnitOfWork, reports domain.Reports) Service {
 	return &application{r, w, reports}
 }
+
 func (s *application) SetBudget(ctx context.Context, b domain.Budget) error {
 	if err := b.Validate(); err != nil {
 		return &ValidationError{err}
 	}
 	return s.work.WithinCategory(ctx, b.Category, func(r domain.Repositories) error { return r.SetBudget(ctx, b) })
 }
+
 func (s *application) ListBudgets(ctx context.Context) ([]domain.Budget, error) {
 	return s.repos.ListBudgets(ctx)
 }
+
 func (s *application) ListTransactions(ctx context.Context) ([]domain.Transaction, error) {
 	return s.repos.ListTransactions(ctx)
 }
+
 func (s *application) CreateTransaction(ctx context.Context, t domain.Transaction) (domain.Transaction, error) {
 	if err := t.Validate(); err != nil {
 		return domain.Transaction{}, &ValidationError{err}
@@ -64,6 +70,7 @@ func (s *application) CreateTransaction(ctx context.Context, t domain.Transactio
 	})
 	return saved, err
 }
+
 func (s *application) GetReportSummary(ctx context.Context, from, to string) (domain.ReportSummary, error) {
 	if s.reports == nil {
 		return domain.ReportSummary{}, fmt.Errorf("reports are not configured")

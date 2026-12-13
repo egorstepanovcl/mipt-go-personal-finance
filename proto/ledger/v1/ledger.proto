@@ -9,7 +9,7 @@ message CreateBudgetRequest { Budget budget = 1; }
 message ListTransactionsResponse { repeated Transaction transactions = 1; }
 message ListBudgetsResponse { repeated Budget budgets = 1; }
 message ReportSummaryRequest { string from = 1; string to = 2; }
-message CategoryTotal { string category = 1; int64 amount = 2; }
+message CategoryTotal { string category = 1; int64 amount = 2; optional double budget_percent = 3; }
 message ReportSummaryResponse { string from = 1; string to = 2; repeated CategoryTotal categories = 3; int64 total = 4; }
 message ImportRequest { repeated Transaction transactions = 1; int32 workers = 2; }
 message ImportError { int32 index = 1; string error = 2; }
@@ -21,4 +21,11 @@ service LedgerService {
  rpc ListBudgets(google.protobuf.Empty) returns (ListBudgetsResponse);
  rpc GetReportSummary(ReportSummaryRequest) returns (ReportSummaryResponse);
  rpc ImportTransactions(ImportRequest) returns (ImportResponse);
+}
+
+message Credentials { string login = 1; string password = 2; string invite = 3; }
+message Token { string token = 1; }
+service AuthService {
+ rpc Register(Credentials) returns (google.protobuf.Empty);
+ rpc Login(Credentials) returns (Token);
 }
