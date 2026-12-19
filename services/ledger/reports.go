@@ -3,14 +3,11 @@ package ledger
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
-	"log"
 	"time"
 
-	"github.com/redis/go-redis/v9"
-
 	"ledger/domain"
+	"ledger/internal/cache"
 	"ledger/internal/repository/pg"
 	"ledger/service"
 )
@@ -22,7 +19,7 @@ type ReportSummary = domain.ReportSummary
 
 type reportProvider struct {
 	database    *sql.DB
-	reportCache *redis.Client
+	reportCache *cache.Cache
 }
 
 func GetReportSummary(ctx context.Context, from, to string) (ReportSummary, error) {
@@ -35,25 +32,23 @@ func (p *reportProvider) GetReportSummary(ctx context.Context, from, to string) 
 	if e1 != nil || e2 != nil || start.IsZero() || end.IsZero() || start.After(end) {
 		return ReportSummary{}, ErrReportPeriod
 	}
-	if p.database == nil || p.reportCache == nil {
-		return ReportSummary{}, errors.New("PostgreSQL and Redis are not initialized")
+	if p.database == nil {
+		return ReportSummary{}, errors.New("PostgreSQL is not initialized")
 	}
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	key := "report:summary:" + from + ":" + to
-	if data, err := p.reportCache.Get(ctx, key).Bytes(); err == nil {
-		var report ReportSummary
-		if json.Unmarshal(data, &report) == nil {
-			log.Printf("cache hit %s", key)
-			return report, nil
-		}
-	}
-	log.Printf("cache miss %s", key)
-	report, err := service.CalculateReport(ctx, pg.New(p.database), from, to)
+	return p.reportCache.Report(ctx, from, to, func() (ReportSummary, error) {
+		return p.calculate(ctx, from, to)
+	})
+}
+
+func (p *reportProvider) calculate(ctx context.Context, from, to string) (ReportSummary, error) {
+	repo := pg.New(p.database)
+	report, err := service.CalculateReport(ctx, repo, from, to)
 	if err != nil {
 		return ReportSummary{}, err
 	}
-	budgets, err := pg.New(p.database).ListBudgets(ctx)
+	budgets, err := repo.ListBudgets(ctx)
 	if err != nil {
 		return ReportSummary{}, err
 	}
@@ -66,13 +61,6 @@ func (p *reportProvider) GetReportSummary(ctx context.Context, from, to string) 
 			percent := float64(c.Amount) * 100 / float64(limit)
 			report.Categories[i].BudgetPercent = &percent
 		}
-	}
-	data, err := json.Marshal(report)
-	if err != nil {
-		return ReportSummary{}, err
-	}
-	if err := p.reportCache.Set(ctx, key, data, 30*time.Second).Err(); err != nil {
-		log.Printf("report cache write failed: %v", err)
 	}
 	return report, nil
 }

@@ -15,12 +15,38 @@ type queryer interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
 }
 
-type Repository struct {
-	db *sql.DB
-	q  queryer
+type CacheEvents interface {
+	InvalidationError(string, error)
+	DeleteBudget(context.Context, int64)
 }
 
-func New(db *sql.DB) *Repository { return &Repository{db, db} }
+type Repository struct {
+	events        CacheEvents
+	budgetChanged bool
+	db            *sql.DB
+	q             queryer
+}
+
+func New(db *sql.DB) *Repository { return &Repository{db: db, q: db} }
+
+func (r *Repository) SetCacheEvents(events CacheEvents) {
+	r.events = events
+}
+
+func (r *Repository) Version(ctx context.Context, name string) (int64, error) {
+	var v int64
+	err := r.q.QueryRowContext(ctx, "SELECT version FROM cache_versions WHERE name=$1", name).Scan(&v)
+	return v, err
+}
+
+func (r *Repository) bump(ctx context.Context, name string) (int64, error) {
+	var previous int64
+	err := r.q.QueryRowContext(ctx, "UPDATE cache_versions SET version=version+1 WHERE name=$1 RETURNING version-1", name).Scan(&previous)
+	if err != nil && r.events != nil {
+		r.events.InvalidationError(name, err)
+	}
+	return previous, err
+}
 
 var _ domain.Repositories = (*Repository)(nil)
 var _ domain.UnitOfWork = (*Repository)(nil)
@@ -36,15 +62,34 @@ func (r *Repository) WithinCategory(ctx context.Context, category string, fn fun
 	if err := lockCategory(ctx, tx, category); err != nil {
 		return err
 	}
-	if err := fn(&Repository{r.db, tx}); err != nil {
+	work := &Repository{db: r.db, q: tx, events: r.events}
+	if err := fn(work); err != nil {
 		return err
 	}
-	return tx.Commit()
+	// Версии меняются перед коммитом, пока запись ещё не видна другим экземплярам Ledger.
+	if _, err := work.bump(ctx, "reports"); err != nil {
+		return err
+	}
+	var old int64
+	if work.budgetChanged {
+		old, err = work.bump(ctx, "budgets")
+		if err != nil {
+			return err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	if work.budgetChanged && r.events != nil {
+		r.events.DeleteBudget(ctx, old)
+	}
+	return nil
 }
 
 func (r *Repository) SetBudget(ctx context.Context, b domain.Budget) error {
 	ctx, cancel := operationContext(ctx)
 	defer cancel()
+	r.budgetChanged = true
 	_, err := r.q.ExecContext(ctx, `INSERT INTO budgets(category,limit_amount) VALUES ($1,$2::numeric/100) ON CONFLICT(category) DO UPDATE SET limit_amount=EXCLUDED.limit_amount`, b.Category, b.Limit)
 	return err
 }

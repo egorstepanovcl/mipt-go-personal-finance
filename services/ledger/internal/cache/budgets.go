@@ -2,60 +2,31 @@ package cache
 
 import (
 	"context"
-	"encoding/json"
-	"log"
+	"fmt"
 	"time"
-
-	"github.com/redis/go-redis/v9"
 
 	"ledger/domain"
 	"ledger/service"
 )
 
-const BudgetsKey = "budgets:all"
-const BudgetsTTL = 15 * time.Second
-
-// Лимит при записи проверяется напрямую в PostgreSQL.
-type Budgets struct {
+type Service struct {
 	service.Service
-	Redis *redis.Client
+	Cache *Cache
 }
 
-func (s *Budgets) ListBudgets(ctx context.Context) ([]domain.Budget, error) {
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
-	if data, err := s.Redis.Get(ctx, BudgetsKey).Bytes(); err == nil {
-		var values []domain.Budget
-		if json.Unmarshal(data, &values) == nil && values != nil {
-			log.Printf("cache hit %s", BudgetsKey)
-			return values, nil
-		}
-	}
-	log.Printf("cache miss %s", BudgetsKey)
-	values, err := s.Service.ListBudgets(ctx)
-	if err != nil {
-		return nil, err
-	}
-	if values == nil {
-		values = make([]domain.Budget, 0)
-	}
-	data, err := json.Marshal(values)
-	if err != nil {
-		return nil, err
-	}
-	if err := s.Redis.Set(ctx, BudgetsKey, data, BudgetsTTL).Err(); err != nil {
-		log.Printf("budget cache write failed: %v", err)
-	}
-	return values, nil
+func (s *Service) ListBudgets(ctx context.Context) ([]domain.Budget, error) {
+	valid := func(v []domain.Budget) bool { return v != nil }
+	return load(ctx, s.Cache, "budgets", budgetKey, 15*time.Second, valid, func() ([]domain.Budget, error) {
+		return s.Service.ListBudgets(ctx)
+	})
 }
 
-func (s *Budgets) SetBudget(ctx context.Context, b domain.Budget) error {
-	if err := s.Service.SetBudget(ctx, b); err != nil {
-		return err
+func (c *Cache) Report(ctx context.Context, from, to string, source func() (domain.ReportSummary, error)) (domain.ReportSummary, error) {
+	key := func(v int64) string {
+		return fmt.Sprintf("report:summary:v%d:%s:%s", v, from, to)
 	}
-	if err := s.Redis.Del(ctx, BudgetsKey).Err(); err != nil {
-		log.Printf("budget cache invalidation failed: %v", err)
+	valid := func(r domain.ReportSummary) bool {
+		return r.From == from && r.To == to && r.Categories != nil
 	}
-	return nil
+	return load(ctx, c, "reports", key, 30*time.Second, valid, source)
 }

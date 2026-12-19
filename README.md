@@ -32,9 +32,9 @@ Gateway принимает HTTP-запросы и по gRPC обращается
 
 ![Сводка Ledger за декабрь по девяти категориям](docs/demo/report.jpg)
 
-**Кеш Redis.** Первый запрос запустил расчёт отчёта. Через две секунды Ledger вернул тот же результат из кеша. В [журнале Ledger](docs/demo/ledger.txt) видны оба обращения за один период.
+**Кеш Redis.** В [журнале Ledger](docs/demo/ledger.txt) видны четыре запроса отчёта за декабрь 2026 года. При первом запросе Ledger рассчитывает отчёт для версии `v2` (`cache miss`), при повторном — возвращает его из кеша (`cache hit`). После добавления расхода версия меняется на `v3`. Следующий запрос сразу получает пересчитанный отчёт, а четвёртый — его копию из кеша.
 
-![Журнал Ledger — cache miss в 18:41:55 и cache hit в 18:41:57](docs/demo/cache.jpg)
+![Журнал Ledger — cache miss и cache hit для версий v2 и v3 одного отчёта](docs/demo/cache.jpg)
 
 ## Запуск
 
@@ -85,7 +85,7 @@ api "$base/api/transactions"
 api "$base/api/reports/summary?from=2026-11-01&to=2026-11-30"
 ```
 
-Все суммы в копейках. Повторный POST бюджета обновляет лимит категории. При записи проверяется сумма за всё время под блокировкой категории в транзакции PostgreSQL. Превышение даёт `409` без вставки. Отчёт включает обе границы периода. Поле `budget_percent` показывает долю лимита, потраченную за период, и отсутствует у категорий без бюджета. Отчёт может отставать от записей на 30 секунд.
+Все суммы в копейках. Повторный POST бюджета обновляет лимит категории. При записи проверяется сумма за всё время под блокировкой категории в транзакции PostgreSQL. Превышение даёт `409` без вставки. Отчёт включает обе границы периода. Поле `budget_percent` показывает долю лимита, потраченную за период, и отсутствует у категорий без бюджета.
 
 Ошибки API имеют вид `{"error":"budget exceeded"}`. Неверные данные дают `400`, отсутствие действительного JWT — `401`, ошибка сервиса — `500`, таймаут — `504`. По умолчанию `REQUEST_TIMEOUT=2s`.
 
@@ -147,13 +147,25 @@ curl -fsS -H 'ngrok-skip-browser-warning: 1' "$url/ping"
 
 Строка с ID защищена от повторной отправки. Для нового расхода заполните следующую строку, оставив столбец E пустым. Расход на 80 000 в той же категории превысит остаток лимита 75 000. Gateway вернёт `budget exceeded`, ячейка ID останется пустой.
 
-Если отчёт был открыт до добавления расхода, обновите его через 30 секунд после первого запроса. При истечении JWT повторите вход и подключение. После перезапуска временного туннеля укажите новый адрес через «Подключить API».
+После добавления расхода или изменения лимита можно сразу обновить отчёт. При истечении JWT повторите вход и подключение. После перезапуска временного туннеля укажите новый адрес через «Подключить API».
 
 ## Redis
 
-Ledger хранит JSON отчётов в `report:summary:<from>:<to>` на 30 секунд, список бюджетов — в `budgets:all` на 15 секунд. Успешный `SetBudget` удаляет кеш списка. Проверка лимита всегда читает PostgreSQL. При недоступном или повреждённом кеше чтение выполняется из БД; при параллельном обновлении список может устареть до истечения TTL.
+Ledger работает без Redis. Если Redis не отвечает, Ledger читает данные из PostgreSQL и пробует обратиться к кешу при следующем запросе. Проверка лимита всегда выполняется в PostgreSQL.
 
-Подключение задают `REDIS_ADDR`, `REDIS_DB`, `REDIS_PASSWORD`; в Compose адрес Ledger задаётся через `LEDGER_REDIS_ADDR`. Для внешнего Redis с паролем укажите его адрес и пароль; встроенный Redis используется без пароля и публикуется только на localhost.
+| Данные | Ключ | TTL |
+| --- | --- | --- |
+| Отчёт | `report:summary:v<версия>:<from>:<to>` | 30 с |
+| Бюджеты | `budgets:all:v<версия>` | 15 с |
+
+Версии хранятся в PostgreSQL в таблице `cache_versions`. Новый расход увеличивает версию отчётов, изменение лимита — обе версии. Запись и смена версий проходят в одной транзакции. Все экземпляры Ledger читают текущую версию перед обращением к Redis. После коммита Ledger удаляет старый ключ бюджетов. Даже если параллельный запрос запишет в него прежний список, новые запросы уже используют другую версию.
+
+Подключение задают `REDIS_ADDR`, `REDIS_DB` и `REDIS_PASSWORD`. В Compose адрес задаёт `LEDGER_REDIS_ADDR`. По умолчанию `REDIS_TIMEOUT=100ms` ограничивает время каждой операции с Redis. Повторные попытки внутри команды отключены.
+
+Метрики Prometheus доступны на [127.0.0.1:9090/metrics](http://127.0.0.1:9090/metrics). В Compose порт на хосте задаёт `METRICS_PORT`. Для каждого кеша (`budgets`, `reports`) Ledger публикует два счётчика.
+
+- `ledger_cache_requests_total` с результатом `hit` или `miss`.
+- `ledger_cache_errors_total` с операцией `read`, `write` или `invalidate`.
 
 После входа в той же оболочке выполните запросы дважды:
 
@@ -163,15 +175,19 @@ api localhost:8080/api/budgets
 api 'localhost:8080/api/reports/summary?from=2026-11-01&to=2026-11-30'
 api 'localhost:8080/api/reports/summary?from=2026-11-01&to=2026-11-30'
 docker compose logs ledger
-docker compose exec redis redis-cli TTL budgets:all
-docker compose exec redis redis-cli TTL report:summary:2026-11-01:2026-11-30
+curl -fsS http://127.0.0.1:9090/metrics
+version() {
+  docker compose exec -T db psql -U postgres -d cashapp -Atc "SELECT version FROM cache_versions WHERE name='$1'"
+}
+docker compose exec -T redis redis-cli TTL "budgets:all:v$(version budgets)"
+docker compose exec -T redis redis-cli TTL "report:summary:v$(version reports):2026-11-01:2026-11-30"
 ```
 
-В логах появятся `cache miss` и `cache hit`; TTL уменьшается, после истечения следующий запрос снова читает БД. Для проверки с `REDIS_DB`, отличным от 0, добавьте `-n <номер>` к `redis-cli`.
-
-Тест `TestBudgetsRedis` проверяет hit/miss, TTL, сброс и повреждённый JSON на настоящем Redis: задайте `RUN_DATABASE_TESTS=1`, `REDIS_ADDR` и запустите `go test -v ./internal/cache` из `services/ledger`. Он использует ключ `budgets:all` в Redis DB 15 — запускайте на отдельном тестовом Redis. Отчёт и его TTL проверяет `TestPostgresAndRedis` в Gateway.
+При первом обращении к пустому кешу в логах появится `cache miss`, при повторном до истечения TTL — `cache hit`. Команды используют стандартные настройки Compose. Для другой базы Redis добавьте `-n <номер>` после `redis-cli`.
 
 ## Тесты
+
+Для полного запуска нужен Docker. Testcontainers поднимает отдельные PostgreSQL и Redis и удаляет их после теста. Для запуска без Docker используйте `go test -short ./...`.
 
 Выполните отдельно из `services/ledger` и `services/gateway`:
 
@@ -185,15 +201,15 @@ go tool cover -html=cover.out -o cover.html
 
 Для проверки работающего контейнера экспортируйте `REGISTRATION_CODE` из .env и задайте `CONTAINER_TEST_URL=http://localhost:8080` и выполните из `services/gateway` команду `go test -count=1 -run TestContainerAPI -v ./internal/api`. Используйте отдельный тестовый стенд: проверка сохраняет бюджеты и транзакции.
 
-Для интеграционной проверки запустите PostgreSQL и Redis, задайте `RUN_DATABASE_TESTS=1` и отдельную `REDIS_DB=14` и выполните из `services/gateway`:
+Отдельный запуск интеграционного теста из `services/gateway`
 
 ```sh
 go test -count=1 -run TestPostgresAndRedis -v ./internal/api
 ```
 
-Тест проверяет миграции, API, лимиты, сохранение данных и кеш. Он удаляет свою временную SQL-схему и ключ отчёта за январь 2040 года в Redis.
+Тест проверяет миграции, API, лимиты, TTL, обновление данных между двумя экземплярами Ledger, метрики, недоступность Redis и задержки при `CLIENT PAUSE`.
 
-Проверка гонок в Linux-контейнере из корня проекта:
+Проверка гонок без интеграционных тестов в Linux-контейнере из корня проекта
 
 ```sh
 docker run --rm -v "$PWD:/src:ro" -w /src golang:1.27-alpine sh scripts/race.sh

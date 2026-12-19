@@ -2,39 +2,37 @@ package ledger
 
 import (
 	"context"
-	"fmt"
-	"log"
-	"os"
-	"strconv"
 
-	"github.com/redis/go-redis/v9"
-
-	budgetcache "ledger/internal/cache"
+	"ledger/internal/cache"
 	"ledger/internal/repository/pg"
 	"ledger/service"
 )
 
 type Service = service.Service
 
+type Metrics = cache.Metrics
+
+func NewMetrics() *Metrics { return cache.NewMetrics() }
+
 func New(ctx context.Context) (Service, func(), error) {
+	return NewWithMetrics(ctx, nil)
+}
+
+func NewWithMetrics(ctx context.Context, metrics *Metrics) (Service, func(), error) {
+	if metrics == nil {
+		metrics = NewMetrics()
+	}
 	db, err := OpenDatabase(ctx)
 	if err != nil {
 		return nil, nil, err
 	}
-	index, err := strconv.Atoi(envDefault("REDIS_DB", "0"))
-	if err != nil || index < 0 {
-		db.Close()
-		return nil, nil, fmt.Errorf("invalid REDIS_DB")
-	}
-	cache := redis.NewClient(&redis.Options{Addr: envDefault("REDIS_ADDR", "localhost:6379"), DB: index, Password: os.Getenv("REDIS_PASSWORD")})
-	closeFn := func() { cache.Close(); db.Close() }
-	if err := cache.Ping(ctx).Err(); err != nil {
-		closeFn()
-		return nil, nil, err
-	}
+	c := openCache(ctx, db, metrics)
 	repo := pg.New(db)
-	log.Println("Ledger connected to PostgreSQL and Redis")
-	return &budgetcache.Budgets{Service: service.New(repo, repo, &reportProvider{db, cache}), Redis: cache}, closeFn, nil
+	if c != nil {
+		repo.SetCacheEvents(c)
+	}
+	app := service.New(repo, repo, &reportProvider{db, c})
+	return &cache.Service{Service: app, Cache: c}, func() { c.Close(); db.Close() }, nil
 }
 
 type CompatibilityService struct{}

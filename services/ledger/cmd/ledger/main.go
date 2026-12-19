@@ -4,6 +4,7 @@ import (
 	"context"
 	"log"
 	"net"
+	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
@@ -29,7 +30,8 @@ func run() error {
 	defer stop()
 	startup, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	s, closeFn, err := ledger.New(startup)
+	metrics := ledger.NewMetrics()
+	s, closeFn, err := ledger.NewWithMetrics(startup, metrics)
 	if err != nil {
 		return err
 	}
@@ -47,7 +49,17 @@ func run() error {
 	h := health.NewServer()
 	healthpb.RegisterHealthServer(server, h)
 	h.SetServingStatus("", healthpb.HealthCheckResponse_SERVING)
-	done := make(chan error, 1)
+	addr := os.Getenv("METRICS_ADDR")
+	if addr == "" {
+		addr = "127.0.0.1:9090"
+	}
+	mux := http.NewServeMux()
+	mux.Handle("GET /metrics", metrics.Handler())
+	httpServer := &http.Server{Addr: addr, Handler: mux, ReadHeaderTimeout: 5 * time.Second}
+	defer httpServer.Close()
+	defer server.Stop()
+	done := make(chan error, 2)
+	go func() { done <- httpServer.ListenAndServe() }()
 	go func() { done <- server.Serve(ln) }()
 	log.Printf("Ledger listening on :%s", port)
 	select {

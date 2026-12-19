@@ -4,72 +4,76 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"net/url"
-	"os"
 	"reflect"
-	"strconv"
 	"testing"
 	"time"
 
 	"github.com/pressly/goose/v3"
 	"github.com/redis/go-redis/v9"
+	tc "github.com/testcontainers/testcontainers-go"
+	"github.com/testcontainers/testcontainers-go/wait"
 
 	"ledger"
 )
 
-// Запускается только явно, создаёт и удаляет собственную PostgreSQL-схему.
 func TestPostgresAndRedis(t *testing.T) {
-	if os.Getenv("RUN_DATABASE_TESTS") != "1" {
-		t.Skip("set RUN_DATABASE_TESTS=1 with PostgreSQL and Redis running")
+	if testing.Short() {
+		t.Skip("integration test requires Docker")
 	}
 	ctx := context.Background()
-	isolated := prepareDatabase(t, ctx)
-	testService = openService(t, ctx)
-	t.Cleanup(func() { testService = ledger.CompatibilityService{} })
-	testSQLRoundTrip(t, ctx, isolated)
-	testReportCache(t, ctx)
-	testParallelCreation(t)
-	testSQLTimeout(t, isolated)
-	testBulk(t)
-	testRollback(t, isolated)
-}
-
-func prepareDatabase(t *testing.T, ctx context.Context) *sql.DB {
-	t.Helper()
+	pg, err := tc.Run(ctx, "postgres:18.7-alpine",
+		tc.WithEnv(map[string]string{"POSTGRES_PASSWORD": "test"}),
+		tc.WithExposedPorts("5432/tcp"),
+		tc.WithWaitStrategy(wait.ForLog("database system is ready to accept connections").WithOccurrence(2)),
+	)
+	tc.CleanupContainer(t, pg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	endpoint, err := pg.Endpoint(ctx, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("DATABASE_URL", "postgres://postgres:test@"+endpoint+"/postgres?sslmode=disable")
 	db, err := ledger.OpenDatabase(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { db.Close() })
-	schema := fmt.Sprintf("hw7_%d", time.Now().UnixNano())
-	if _, err = db.Exec("CREATE SCHEMA " + schema); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		if _, err := db.Exec("DROP SCHEMA " + schema + " CASCADE"); err != nil {
-			t.Error(err)
-		}
-	})
-	u, err := url.Parse(ledger.DatabaseURL())
-	if err != nil {
-		t.Fatal(err)
-	}
-	q := u.Query()
-	q.Set("search_path", schema)
-	u.RawQuery = q.Encode()
-	t.Setenv("DATABASE_URL", u.String())
-	isolated, err := ledger.OpenDatabase(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { isolated.Close() })
 	if err := goose.SetDialect("postgres"); err != nil {
 		t.Fatal(err)
 	}
-	if err := goose.Up(isolated, "../../../ledger/migrations"); err != nil {
+	if err := goose.Up(db, "../../../ledger/migrations"); err != nil {
 		t.Fatal(err)
 	}
-	return isolated
+
+	container, err := tc.Run(ctx, "redis:8.10.2-alpine",
+		tc.WithExposedPorts("6379/tcp"),
+		tc.WithWaitStrategy(wait.ForLog("Ready to accept connections")),
+	)
+	tc.CleanupContainer(t, container)
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr, err := container.Endpoint(ctx, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("REDIS_ADDR", addr)
+	t.Setenv("REDIS_PASSWORD", "")
+	t.Setenv("REDIS_DB", "0")
+	t.Setenv("REDIS_TIMEOUT", "100ms")
+	client := redis.NewClient(&redis.Options{Addr: addr})
+	defer client.Close()
+	testService = openService(t, ctx)
+	defer func() { testService = ledger.CompatibilityService{} }()
+	testSQLRoundTrip(t, ctx, db)
+	testReportCache(t, ctx, client, db)
+	testCacheFailures(t, ctx, client, db)
+	testParallelCreation(t)
+	testSQLTimeout(t, db)
+	testBulk(t)
+	testRollback(t, db)
 }
 
 func testSQLRoundTrip(t *testing.T, ctx context.Context, isolated *sql.DB) {
@@ -111,17 +115,6 @@ func testSQLRoundTrip(t *testing.T, ctx context.Context, isolated *sql.DB) {
 
 func testRollback(t *testing.T, isolated *sql.DB) {
 	t.Helper()
-	// Сбрасываем кеш, чтобы проверить ошибку чтения из БД.
-	addr := os.Getenv("REDIS_ADDR")
-	if addr == "" {
-		addr = "localhost:6379"
-	}
-	index, _ := strconv.Atoi(os.Getenv("REDIS_DB"))
-	cache := redis.NewClient(&redis.Options{Addr: addr, DB: index, Password: os.Getenv("REDIS_PASSWORD")})
-	defer cache.Close()
-	if err := cache.Del(context.Background(), "budgets:all").Err(); err != nil {
-		t.Fatal(err)
-	}
 	if err := goose.DownTo(isolated, "../../../ledger/migrations", 0); err != nil {
 		t.Fatal(err)
 	}
@@ -137,20 +130,18 @@ func testRollback(t *testing.T, isolated *sql.DB) {
 	request(t, "GET", "/api/budgets", "", 500)
 }
 
-func testReportCache(t *testing.T, ctx context.Context) {
+func version(t *testing.T, db *sql.DB, name string) int64 {
 	t.Helper()
-	addr := os.Getenv("REDIS_ADDR")
-	if addr == "" {
-		addr = "localhost:6379"
-	}
-	index, _ := strconv.Atoi(os.Getenv("REDIS_DB"))
-	cache := redis.NewClient(&redis.Options{Addr: addr, DB: index, Password: os.Getenv("REDIS_PASSWORD")})
-	defer cache.Close()
-	key := "report:summary:2040-01-01:2040-01-31"
-	if err := cache.Del(ctx, key).Err(); err != nil {
+	var v int64
+	if err := db.QueryRow("SELECT version FROM cache_versions WHERE name=$1", name).Scan(&v); err != nil {
 		t.Fatal(err)
 	}
-	defer cache.Del(ctx, key)
+	return v
+}
+
+func testReportCache(t *testing.T, ctx context.Context, cache *redis.Client, db *sql.DB) {
+	t.Helper()
+	key := fmt.Sprintf("report:summary:v%d:2040-01-01:2040-01-31", version(t, db, "reports"))
 	path := "/api/reports/summary?from=2040-01-01&to=2040-01-31"
 	first := decode[ledger.ReportSummary](t, request(t, "GET", path, "", 200))
 	second := decode[ledger.ReportSummary](t, request(t, "GET", path, "", 200))

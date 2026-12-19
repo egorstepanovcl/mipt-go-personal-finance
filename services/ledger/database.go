@@ -13,10 +13,13 @@ import (
 
 	_ "github.com/jackc/pgx/v5/stdlib"
 	"github.com/redis/go-redis/v9"
+
+	"ledger/internal/cache"
+	"ledger/internal/repository/pg"
 )
 
 var database *sql.DB
-var reportCache *redis.Client
+var reportCache *cache.Cache
 
 func envDefault(key, fallback string) string {
 	if value := os.Getenv(key); value != "" {
@@ -56,21 +59,20 @@ func Initialize(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	index, err := strconv.Atoi(envDefault("REDIS_DB", "0"))
-	if err != nil || index < 0 {
-		db.Close()
-		return fmt.Errorf("REDIS_DB must be a non-negative integer")
-	}
-	cache := redis.NewClient(&redis.Options{Addr: envDefault("REDIS_ADDR", "localhost:6379"), DB: index, Password: os.Getenv("REDIS_PASSWORD")})
-	if err := cache.Ping(ctx).Err(); err != nil {
-		db.Close()
-		cache.Close()
-		return fmt.Errorf("connect Redis: %w", err)
-	}
-	database, reportCache = db, cache
+	database, reportCache = db, openCache(ctx, db, cache.NewMetrics())
 	memoryForTests = false
-	log.Println("Ledger connected to PostgreSQL and Redis")
 	return nil
+}
+
+func openCache(ctx context.Context, db *sql.DB, metrics *cache.Metrics) *cache.Cache {
+	index, err := strconv.Atoi(envDefault("REDIS_DB", "0"))
+	timeout, parseErr := time.ParseDuration(envDefault("REDIS_TIMEOUT", "100ms"))
+	if err != nil || index < 0 || parseErr != nil || timeout <= 0 {
+		log.Print("Invalid REDIS_DB or REDIS_TIMEOUT, cache disabled")
+		return nil
+	}
+	opts := &redis.Options{Addr: envDefault("REDIS_ADDR", "localhost:6379"), DB: index, Password: os.Getenv("REDIS_PASSWORD")}
+	return cache.New(ctx, opts, timeout, pg.New(db), metrics)
 }
 
 func Close() {

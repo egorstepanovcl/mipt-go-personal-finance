@@ -51,6 +51,8 @@ services:
       dockerfile: services/ledger/Dockerfile
     environment:
       DATABASE_URL: ${LEDGER_DATABASE_URL:-postgres://postgres:postgres@db:5432/cashapp?sslmode=disable}
+      METRICS_ADDR: ":9090"
+      REDIS_TIMEOUT: ${REDIS_TIMEOUT:-100ms}
       REDIS_ADDR: ${LEDGER_REDIS_ADDR:-redis:6379}
       REDIS_DB: ${REDIS_DB:-0}
       REDIS_PASSWORD: ${REDIS_PASSWORD:-}
@@ -60,8 +62,8 @@ services:
         condition: service_healthy
       migrate:
         condition: service_completed_successfully
-      redis:
-        condition: service_healthy
+    ports:
+      - "127.0.0.1:${METRICS_PORT:-9090}:9090"
     stop_grace_period: 10s
   gateway:
     build:
